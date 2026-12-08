@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="luci-and-upgrades" version="1" status="draft" updated="2026-12-09">
+  <title>Web interface and firmware upgrades</title>
+  <summary>Day-to-day control happens in LuCI. For now, services are switched in System → Startup. A dedicated <c>luci-app-tgwsproxy</c> page is planned. Firmware upgrades must not silently lose tg-ws-proxy.</summary>
+
+  <facts>
+    <fact id="F-LUCI" status="reported">LuCI is open source. Since OpenWrt 19.07, pages are client-side JavaScript views over UCI config, and most serious packages ship a <c>luci-app-*</c>.</fact>
+    <fact id="F-STARTUP" status="reported">LuCI System → Startup lists every <c>/etc/init.d/</c> service with Enable, Disable, Start, Restart and Stop buttons.</fact>
+    <fact id="F-SYSUPGRADE" status="reported">Sysupgrade keeps configuration (<c>/etc/config</c> and the paths in <c>/etc/sysupgrade.conf</c>) but not installed packages or files elsewhere. Attended Sysupgrade (<c>luci-app-attendedsysupgrade</c>) builds a new image that includes the packages already installed.</fact>
+    <fact id="F-PIP-LOST" status="assumption">Packages installed with pip and the code in <c>/opt/tg-ws-proxy</c> are not OpenWrt packages, so even Attended Sysupgrade will not bring them back.</fact>
+    <fact id="F-ZAPRET-LUCI" status="reported" sources="S-REMITTOR">Third-party LuCI apps for zapret on OpenWrt exist (remittor/zapret-openwrt). Whether one covers zapret2 and is maintained has not been checked.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-NOW" status="accepted">
+      <statement>Until a dedicated page exists, control tg-ws-proxy and zapret2 through System → Startup.</statement>
+      <rationale>No development needed. Settings (port, secret) are changed in the service file over SSH, which is rare.</rationale>
+    </decision>
+    <decision id="D-LUCI-APP" status="proposed">
+      <statement>Write <c>luci-app-tgwsproxy</c>: a Services → TG WS Proxy page with enable, port, secret and LAN address, plus status and a ready-to-copy <c>t.me/proxy</c> link.</statement>
+      <rationale>Changing settings without SSH, and showing the client link where it is needed.</rationale>
+    </decision>
+    <decision id="D-SURVIVE-UPGRADE" status="proposed">
+      <statement>Make tg-ws-proxy survive firmware upgrades. Preferred: package it as an OpenWrt package (with the LuCI app) so Attended Sysupgrade carries it over. Fallback: keep the code under <c>/etc/tgwsproxy/</c>, list it in <c>/etc/sysupgrade.conf</c>, and add a reinstall script for the Python dependencies.</statement>
+      <rationale>Without it, every upgrade silently removes Telegram access until someone reinstalls by hand.</rationale>
+    </decision>
+  </decisions>
+
+  <design>
+    <section id="SEC-APP-FILES" title="luci-app-tgwsproxy layout">
+      <list>
+        <item><c>/etc/config/tgwsproxy</c>: UCI settings.</item>
+        <item><c>/etc/init.d/tgwsproxy</c>: procd service that reads UCI and starts the proxy.</item>
+        <item><c>/www/luci-static/resources/view/tgwsproxy.js</c>: the page.</item>
+        <item><c>/usr/share/luci/menu.d/luci-app-tgwsproxy.json</c> and <c>/usr/share/rpcd/acl.d/luci-app-tgwsproxy.json</c>: menu entry and access rights.</item>
+      </list>
+      <code lang="js" title="tgwsproxy.js, first cut">'use strict';
+'require view';
+'require form';
+
+return view.extend({
+  render: function() {
+    var m = new form.Map('tgwsproxy', 'TG WS Proxy');
+    var s = m.section(form.TypedSection, 'proxy');
+    s.anonymous = true;
+    s.option(form.Flag,  'enabled', 'Enabled');
+    s.option(form.Value, 'port',    'Port');
+    s.option(form.Value, 'secret',  'Secret');
+    return m.render();
+  }
+});</code>
+    </section>
+  </design>
+
+  <questions>
+    <question id="Q-ZAPRET-LUCI" status="open">
+      <text>Is there a maintained LuCI app that supports zapret2, not only zapret1?</text>
+      <verify>Check remittor/zapret-openwrt releases and issues.</verify>
+    </question>
+  </questions>
+
+  <tasks>
+    <task id="T-APP" status="todo">Write <c>luci-app-tgwsproxy</c> (files in SEC-APP-FILES) and test it on the router.</task>
+    <task id="T-PKG" status="todo" depends="T-APP">Package tg-ws-proxy with the LuCI app as an OpenWrt package.</task>
+    <task id="T-UPGRADE-TEST" status="todo" depends="T-PKG">Run an Attended Sysupgrade and confirm the proxy comes back with the same settings.</task>
+  </tasks>
+
+  <related>
+    <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
+    <ref spec="router" file="01-router.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-REMITTOR" href="https://github.com/remittor/zapret-openwrt">remittor/zapret-openwrt</source>
+  </sources>
+</spec>

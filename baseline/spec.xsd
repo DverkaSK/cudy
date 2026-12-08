@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Schema for the spec files in this folder.
+
+  One spec file = one area of the setup. Inside a file, every fact, decision,
+  requirement, risk, question, task and source has an id that is unique within
+  that file, so items can point at each other (sources="...", depends="...").
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- Inline text: plain text with optional <c> for code, paths and identifiers. -->
+  <xs:complexType name="Text" mixed="true">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="c" type="xs:string"/>
+    </xs:choice>
+  </xs:complexType>
+
+  <xs:complexType name="Code">
+    <xs:simpleContent>
+      <xs:extension base="xs:string">
+        <xs:attribute name="lang" type="xs:string"/>
+        <xs:attribute name="title" type="xs:string"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <!-- Block content: paragraphs, lists and code blocks. -->
+  <xs:group name="BlockItems">
+    <xs:choice>
+      <xs:element name="p" type="Text"/>
+      <xs:element name="list">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="item" type="Text" maxOccurs="unbounded"/>
+          </xs:sequence>
+          <xs:attribute name="ordered" type="xs:boolean" default="false"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="code" type="Code"/>
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="Block">
+    <xs:group ref="BlockItems" maxOccurs="unbounded"/>
+  </xs:complexType>
+
+  <!--
+    Fact status:
+      verified   - checked in this research: read in source code or docs, or measured
+      reported   - from a third-party source or general knowledge, not checked on the device
+      assumption - reasoning, not confirmed by any source yet
+  -->
+  <xs:simpleType name="FactStatus">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="verified"/>
+      <xs:enumeration value="reported"/>
+      <xs:enumeration value="assumption"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="Fact" mixed="true">
+    <xs:complexContent>
+      <xs:extension base="Text">
+        <xs:attribute name="id" type="xs:ID" use="required"/>
+        <xs:attribute name="status" type="FactStatus" use="required"/>
+        <xs:attribute name="sources" type="xs:IDREFS"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="Decision">
+    <xs:sequence>
+      <xs:element name="statement" type="Text"/>
+      <xs:element name="rationale" type="Text"/>
+      <xs:element name="alternatives" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="alternative" maxOccurs="unbounded">
+              <xs:complexType>
+                <xs:sequence>
+                  <xs:element name="option" type="Text"/>
+                  <xs:element name="reason" type="Text"/>
+                </xs:sequence>
+                <!-- rejected: will not be done; fallback: acceptable plan B; deferred: maybe later -->
+                <xs:attribute name="outcome" use="required">
+                  <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                      <xs:enumeration value="rejected"/>
+                      <xs:enumeration value="fallback"/>
+                      <xs:enumeration value="deferred"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                </xs:attribute>
+              </xs:complexType>
+            </xs:element>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:ID" use="required"/>
+    <xs:attribute name="status" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="accepted"/>
+          <xs:enumeration value="proposed"/>
+          <xs:enumeration value="superseded"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="sources" type="xs:IDREFS"/>
+  </xs:complexType>
+
+  <!--
+    Requirements use EARS wording (Easy Approach to Requirements Syntax):
+      ubiquitous - THE <system> SHALL ...
+      event      - WHEN <trigger>, THE <system> SHALL ...
+      state      - WHILE <state>, THE <system> SHALL ...
+      unwanted   - IF <condition>, THEN THE <system> SHALL ...
+      optional   - WHERE <feature is present>, THE <system> SHALL ...
+  -->
+  <xs:complexType name="Requirement">
+    <xs:sequence>
+      <xs:element name="statement" type="Text"/>
+      <xs:element name="acceptance" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="criterion" type="Text" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:ID" use="required"/>
+    <xs:attribute name="ears" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="ubiquitous"/>
+          <xs:enumeration value="event"/>
+          <xs:enumeration value="state"/>
+          <xs:enumeration value="unwanted"/>
+          <xs:enumeration value="optional"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="priority" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="must"/>
+          <xs:enumeration value="should"/>
+          <xs:enumeration value="could"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="Section">
+    <xs:group ref="BlockItems" maxOccurs="unbounded"/>
+    <xs:attribute name="id" type="xs:ID"/>
+    <xs:attribute name="title" type="xs:string" use="required"/>
+  </xs:complexType>
+
+  <xs:complexType name="Risk">
+    <xs:sequence>
+      <xs:element name="description" type="Text"/>
+      <xs:element name="mitigation" type="Text"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:ID" use="required"/>
+    <xs:attribute name="likelihood">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="low"/>
+          <xs:enumeration value="medium"/>
+          <xs:enumeration value="high"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="Question">
+    <xs:sequence>
+      <xs:element name="text" type="Text"/>
+      <xs:element name="verify" type="Text" minOccurs="0"/>
+      <xs:element name="answer" type="Text" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:ID" use="required"/>
+    <xs:attribute name="status" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="open"/>
+          <xs:enumeration value="answered"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="Task" mixed="true">
+    <xs:complexContent>
+      <xs:extension base="Text">
+        <xs:attribute name="id" type="xs:ID" use="required"/>
+        <xs:attribute name="status" use="required">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="todo"/>
+              <xs:enumeration value="in-progress"/>
+              <xs:enumeration value="done"/>
+              <xs:enumeration value="blocked"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="depends" type="xs:IDREFS"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="Source" mixed="true">
+    <xs:complexContent>
+      <xs:extension base="Text">
+        <xs:attribute name="id" type="xs:ID" use="required"/>
+        <xs:attribute name="href" type="xs:anyURI"/>
+        <xs:attribute name="revision" type="xs:string"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:element name="spec">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="title" type="xs:string"/>
+        <xs:element name="summary" type="Text"/>
+        <xs:element name="scope" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="in" type="Text" maxOccurs="unbounded"/>
+              <xs:element name="out" type="Text" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="context" type="Block" minOccurs="0"/>
+        <xs:element name="facts" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="fact" type="Fact" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="decisions" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="decision" type="Decision" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="requirements" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="requirement" type="Requirement" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="design" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="section" type="Section" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="risks" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="risk" type="Risk" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="questions" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="question" type="Question" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="tasks" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="task" type="Task" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="related" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="ref" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="spec" type="xs:string" use="required"/>
+                  <xs:attribute name="file" type="xs:string" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="sources" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="source" type="Source" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="version" type="xs:positiveInteger" use="required"/>
+      <xs:attribute name="status" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="draft"/>
+            <xs:enumeration value="agreed"/>
+            <xs:enumeration value="implemented"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="updated" type="xs:date" use="required"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

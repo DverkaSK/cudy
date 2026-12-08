@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="zapret2" version="1" status="agreed" updated="2026-12-09">
+  <title>zapret2: DPI bypass on the router</title>
+  <summary>zapret2 runs on the router and changes the first packets of each connection so that ISP DPI misreads them while the real server does not. It is set up in autohostlist mode: known blocked services sit in a fixed list, and other sites are added automatically once they show signs of blocking.</summary>
+
+  <scope>
+    <in>HTTP (TCP 80), HTTPS (TCP 443) and QUIC (UDP 443) from home devices, plus Discord voice.</in>
+    <out>IP-level blocks. zapret2 cannot bypass them.</out>
+    <out>Telegram as the main use case. That is tg-ws-proxy's job, see <c>04-tg-ws-proxy.xml</c>.</out>
+  </scope>
+
+  <facts>
+    <fact id="F-WHAT" status="verified" sources="S-Z">zapret2 is an autonomous DPI bypass tool that needs no outside server. It targets low-power OpenWrt routers first and also runs on Linux, FreeBSD, OpenBSD and Windows. macOS is not supported.</fact>
+    <fact id="F-ARCH" status="verified" sources="S-Z">The C core (<c>nfqws2</c> on Linux via NFQUEUE, <c>dvtws2</c> on BSD via divert, <c>winws2</c> on Windows via WinDivert) tracks connections, detects protocols, reassembles split messages, decrypts QUIC Initial packets, selects profiles and checks hostlists and ipsets. The core does not change traffic itself. Lua strategy functions receive each packet as a parsed tree and return a verdict.</fact>
+    <fact id="F-VERDICT" status="verified" sources="S-Z">Strategy instances run in order, and each sees the changes made by the previous one. If any instance returns DROP the packet is dropped. Otherwise, if any returns MODIFY the modified packet is sent. Otherwise it passes unchanged.</fact>
+    <fact id="F-PROTO" status="verified" sources="S-Z">Detected protocols (<c>nfq2/protocol.h</c>): HTTP, TLS, DTLS, QUIC, WireGuard, DHT, Discord, STUN, XMPP, DNS, MTProto, BitTorrent, uTP.</fact>
+    <fact id="F-TECH" status="verified" sources="S-Z">Main techniques (<c>lua/zapret-antidpi.lua</c>): <c>fake</c> sends a decoy before the real packet, made undeliverable with a low TTL (<c>ip_ttl</c>, <c>ip_autottl</c>), a TCP MD5 option (<c>tcp_md5</c>), a wrong sequence or ack number (<c>tcp_seq</c>, <c>tcp_ack</c>) or a bad checksum (<c>badsum</c>). <c>multisplit</c> splits a message at position markers. <c>multidisorder</c> also sends the parts in reverse order. <c>seqovl</c> overlaps sequence space with junk. Also: <c>fakedsplit</c>, <c>fakeddisorder</c>, <c>hostfakesplit</c>, <c>syndata</c>, <c>wsize</c>, <c>wssize</c>, <c>oob</c>, <c>rst</c>, HTTP header tweaks, and IP fragmentation through <c>send</c> with <c>ipfrag</c>.</fact>
+    <fact id="F-DEFAULT" status="verified" sources="S-Z">The default HTTPS strategy in <c>config.default</c> sends a fake ClientHello marked with an MD5 option and seq −10000, then sends the real ClientHello split after byte 1 and in the middle of the second-level domain, in reverse order: <c>--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tcp_seq=-10000 --lua-desync=multidisorder:pos=1,midsld</c>.</fact>
+    <fact id="F-AUTO" status="verified" sources="S-Z"><c>lua/zapret-auto.lua</c> has orchestrators. <c>circular</c> rotates to the next strategy for a host when it detects failures (RST, retransmissions, an ISP redirect).</fact>
+    <fact id="F-OBFS" status="verified" sources="S-Z"><c>lua/zapret-obfs.lua</c> has obfuscators that need zapret2 at both ends: <c>wgobfs</c> encrypts WireGuard handshakes, <c>udp2icmp</c> carries UDP inside ICMP, plus <c>synhide</c> and <c>ippxor</c>.</fact>
+    <fact id="F-BLOCKCHECK" status="verified" sources="S-Z"><c>blockcheck2.sh</c> tries strategies with curl over HTTP, HTTPS and QUIC. It cannot test MTProto or Discord voice.</fact>
+    <fact id="F-SEC" status="verified" sources="S-Z">On Linux, nfqws2 drops root and capabilities and installs a seccomp filter (<c>nfq2/sec.c</c>). <c>winws2</c> lowers its process integrity level on Windows.</fact>
+    <fact id="F-FIRST-PACKETS" status="verified" sources="S-Z">The firewall rules queue only the start of each connection to zapret2: <c>NFQWS2_TCP_PKT_OUT=20</c>, <c>NFQWS2_TCP_PKT_IN=10</c>, <c>NFQWS2_UDP_PKT_OUT=5</c>, <c>NFQWS2_UDP_PKT_IN=3</c>, applied as <c>ct original packets 1-N</c> in <c>common/nft.sh</c>. The rest of the flow stays in the kernel. Once every Lua instance of a profile has passed its range, Lua is no longer called for that connection.</fact>
+    <fact id="F-OFFLOAD" status="verified" sources="S-Z">The OpenWrt init scripts take flow offloading into account (<c>FLOWOFFLOAD</c> setting; changelog 1.0.7 mentions OpenWrt hardware offload).</fact>
+    <fact id="F-MTPROTO" status="verified" sources="S-Z">zapret2 recognises the first MTProto packet (<c>mtproto_initial</c>) by decrypting part of its 64-byte header with the AES key and IV carried in that header and checking for <c>EF EF EF EF</c> (<c>nfq2/protocol.c</c> IsMTProto). It checks only the first data packet of a connection (<c>nfq2/desync.c</c>), so the connection must be intercepted from SYN.</fact>
+    <fact id="F-DISCORD" status="verified" sources="S-Z">The Discord IP Discovery detector (<c>IsDiscordIpDiscoveryRequest</c>) matches a 74-byte UDP payload: header <c>00 01 00 46</c>, then 64 zero bytes. The bundled script <c>init.d/custom.d.examples.linux/50-discord-media</c> catches it on ports 50000-50099 and 19294-19344 and sends two 16-byte zero fakes first.</fact>
+    <fact id="F-DISCORD-WHY" status="assumption">The zero fakes probably work because the DPI classifies a UDP flow by its first packet and stops watching it once the flow looks unknown. The Discord server ignores the junk.</fact>
+    <fact id="F-AUTOLIST" status="verified" sources="S-Z">Autohostlist is a built-in feature (manual sections "Фильтрация по листам" and "Детектор неудач автохостлистов"). <c>MODE_FILTER=autohostlist</c> makes the init scripts pass the user list, the downloaded list, the exclude list and the autolist together (<c>common/list.sh</c>).</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-MODE" status="accepted" sources="S-Z">
+      <statement>Set <c>MODE_FILTER=autohostlist</c>. Known blocked services go into the user hostlist. Everything else is picked up by the autolist.</statement>
+      <rationale>No routine maintenance. New blocked sites are learned automatically, and only the start of each connection is touched, so speed is unaffected.</rationale>
+      <alternatives>
+        <alternative outcome="fallback">
+          <option><c>MODE_FILTER=none</c>: apply the strategy to every connection on the configured ports.</option>
+          <reason>Zero lists and no learning delay, at the same speed. The downside: decoys hit every site, so a strict site (for example a bank behind anti-DDoS) may break and need a one-time exclude entry.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option><c>MODE_FILTER=hostlist</c> with static lists only.</option>
+          <reason>Every newly blocked site would need a manual list edit.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option><c>MODE_FILTER=ipset</c>.</option>
+          <reason>IP lists track the registry, not the DPI, and are huge.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-STRATEGY" status="accepted">
+      <statement>Start with the <c>config.default</c> strategies plus the Discord voice script. Tune a strategy with <c>blockcheck2.sh</c> only when a listed site stops working.</statement>
+      <rationale>The defaults cover the common DPI behaviour. Tuning without a failing case is guesswork.</rationale>
+    </decision>
+    <decision id="D-TG-STRATEGY" status="proposed">
+      <statement>Keep a zapret2 MTProto strategy as an experiment, not as the Telegram solution.</statement>
+      <rationale>It only helps if Telegram is blocked by DPI signature and not by IP, and it has not been tested. tg-ws-proxy is the main path.</rationale>
+    </decision>
+  </decisions>
+
+  <requirements>
+    <requirement id="R-LISTED" ears="event" priority="must">
+      <statement>WHEN a connection's hostname is in the user hostlist or the autolist, THE ROUTER SHALL apply the bypass strategy from the first packet.</statement>
+    </requirement>
+    <requirement id="R-LEARN" ears="event" priority="must">
+      <statement>WHEN a hostname that is in no list fails 3 times with at most 60 seconds between failures, THE ROUTER SHALL add it to the autolist.</statement>
+      <acceptance>
+        <criterion>Thresholds come from <c>AUTOHOSTLIST_FAIL_THRESHOLD=3</c> and <c>AUTOHOSTLIST_FAIL_TIME=60</c>.</criterion>
+        <criterion>The entry appears in <c>ipset/zapret-hosts-auto.txt</c> without a restart.</criterion>
+      </acceptance>
+    </requirement>
+    <requirement id="R-EXCLUDE" ears="event" priority="must">
+      <statement>WHEN a hostname is in the exclude list, THE ROUTER SHALL neither apply a strategy nor monitor that connection.</statement>
+    </requirement>
+    <requirement id="R-SPEED" ears="ubiquitous" priority="must">
+      <statement>THE ROUTER SHALL pass only the first packets of each connection to zapret2, so bulk transfers keep full speed.</statement>
+      <acceptance>
+        <criterion>A large download through the router runs at the same speed with zapret2 started and stopped.</criterion>
+      </acceptance>
+    </requirement>
+  </requirements>
+
+  <design>
+    <section id="SEC-DETECTOR" title="Autolist failure detector">
+      <p>The detector runs only when the hostname is known (TLS SNI or HTTP Host). For a host in no list, no strategy is applied and the connection is only watched.</p>
+      <list>
+        <item>Failure, TCP: at least 3 retransmissions within the first 32768 bytes sent. The client then gets a RST so it does not hang (<c>AUTOHOSTLIST_RETRANS_RESET=1</c>).</item>
+        <item>Failure, TCP: a RST arrives within the first 4096 bytes received.</item>
+        <item>Failure, TCP: an HTTP 302 or 307 redirect to a different second-level domain (an ISP block page).</item>
+        <item>Failure, UDP: at least 4 packets out and at most 1 in.</item>
+        <item>Success: more than 32768 bytes sent, more than 4096 bytes received, or for UDP more than 1 packet back. Success resets the counter.</item>
+      </list>
+      <p>Files: <c>ipset/zapret-hosts-auto.txt</c> (the autolist, plain text, safe to edit) and <c>ipset/zapret-hosts-auto-debug.log</c> (why each host was added, enabled by <c>AUTOHOSTLIST_DEBUGLOG=1</c>). QUIC uses the <c>&lt;HOSTLIST_NOAUTO&gt;</c> marker. Its profile does not learn on its own but reads the autolist as a normal list, so hosts first learned over TCP are covered over QUIC too.</p>
+    </section>
+    <section id="SEC-TROUBLESHOOT" title="When a site stops opening">
+      <list ordered="true">
+        <item>Stop zapret2 (LuCI: System → Startup → zapret2 → Stop).</item>
+        <item>Open the site again.</item>
+        <item>If it opens, the strategy was breaking it. Remove the host from <c>zapret-hosts-auto.txt</c> and add it to <c>zapret-hosts-user-exclude.txt</c> so it is not learned again.</item>
+        <item>If it does not open without zapret2 either, the site is blocked and the strategy stopped working, most likely because the ISP changed its DPI. Removing the line will not help. Run <c>blockcheck2.sh</c> for that domain and update the strategy.</item>
+        <item>Start zapret2 again.</item>
+      </list>
+    </section>
+    <section id="SEC-TG-CANDIDATE" title="Untested MTProto strategy (experiment)">
+      <p>Starting point only. It needs interception from SYN so the first data packet is seen.</p>
+      <code lang="text">--filter-tcp=443,80,5222 --filter-l7=mtproto --out-range=-d10
+ --payload=mtproto_initial
+  --lua-desync=fake:blob=0x00000000000000000000000000000000:tcp_md5:repeats=6
+  --lua-desync=multisplit:pos=1,32</code>
+      <p>Things to vary: <c>ip_autottl=-2,3-20</c> instead of <c>tcp_md5</c>, <c>multidisorder</c> instead of <c>multisplit</c>, <c>seqovl</c>. Use <c>--debug</c> to confirm MTProto is detected.</p>
+    </section>
+  </design>
+
+  <risks>
+    <risk id="RK-FALSE" likelihood="medium">
+      <description>A host gets into the autolist without being blocked: the site was down, or Wi-Fi or the uplink was losing packets after the handshake.</description>
+      <mitigation>Usually harmless, the strategy is applied for nothing. Act only if that site then breaks, using the procedure in SEC-TROUBLESHOOT.</mitigation>
+    </risk>
+    <risk id="RK-STRICT" likelihood="low">
+      <description>The strategy breaks a normal site: a TTL-based decoy reaches the server because the TTL guess was wrong, or a strict firewall or anti-DDoS service (common in front of banks and government sites) drops reordered or overlapping segments.</description>
+      <mitigation>Keep such sites in the exclude list. The default strategy marks decoys with an MD5 option and a bad sequence number rather than a TTL, which servers reliably drop.</mitigation>
+    </risk>
+    <risk id="RK-DPI-CHANGE" likelihood="medium">
+      <description>The ISP changes its DPI and a strategy stops working for listed sites.</description>
+      <mitigation>Run <c>blockcheck2.sh</c> and update <c>NFQWS2_OPT</c>. This affects any list mode equally.</mitigation>
+    </risk>
+    <risk id="RK-FIRST-VISIT" likelihood="high">
+      <description>A newly blocked site does not open for the first few attempts, until it collects 3 failures.</description>
+      <mitigation>Put the main services in the user hostlist up front, see <c>03-hostlists.xml</c>.</mitigation>
+    </risk>
+  </risks>
+
+  <tasks>
+    <task id="T-INSTALL" status="todo">Install zapret2 on OpenWrt with <c>install_easy.sh</c>, choosing <c>MODE_FILTER=autohostlist</c>.</task>
+    <task id="T-LISTS" status="todo" depends="T-INSTALL">Fill the user hostlist and the exclude list per <c>03-hostlists.xml</c>.</task>
+    <task id="T-DISCORD" status="todo" depends="T-INSTALL">Enable the <c>50-discord-media</c> custom script.</task>
+    <task id="T-CHECK" status="todo" depends="T-LISTS T-DISCORD">Check that YouTube, the Discord website and Discord voice work from a LAN device. Compare download speed with zapret2 started and stopped.</task>
+  </tasks>
+
+  <related>
+    <ref spec="hostlists" file="03-hostlists.xml"/>
+    <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-Z" href="https://github.com/bol-van/zapret2" revision="9790228 (2026-12-08)">bol-van/zapret2: source code, config.default, docs/readme.md, docs/manual.md, docs/changes.txt</source>
+  </sources>
+</spec>

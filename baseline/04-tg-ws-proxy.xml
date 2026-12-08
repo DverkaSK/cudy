@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="tg-ws-proxy" version="1" status="agreed" updated="2026-12-09">
+  <title>tg-ws-proxy: Telegram through the router</title>
+  <summary>tg-ws-proxy is a local MTProto proxy that forwards Telegram traffic through a TLS WebSocket to Telegram's web endpoints instead of raw MTProto. It runs on the router from source under Python 3 as a procd service. It listens on the LAN address only and is started and stopped from LuCI. Telegram clients at home are pointed at it.</summary>
+
+  <facts>
+    <fact id="F-WHAT" status="verified" sources="S-T">tg-ws-proxy accepts MTProto proxy clients (server, port, secret) and connects to Telegram over a TLS WebSocket at <c>kws{N}.web.telegram.org</c> (<c>kws{N}-1</c> for media) (<c>proxy/utils.py</c> ws_domains). If WebSocket is unavailable it falls back to a Cloudflare route (CfProxy) or a direct TCP connection.</fact>
+    <fact id="F-WHY" status="assumption">Direct Telegram connections start with a recognisable MTProto header. Through the proxy, the traffic leaving the router looks like TLS to Telegram Web, so there is no MTProto signature at the start of the connection. The Cloudflare fallback relies on Cloudflare being too shared to block by IP.</fact>
+    <fact id="F-REENCRYPT" status="verified" sources="S-T">The proxy decrypts the client's obfuscation layer and re-encrypts it for its own Telegram connection (<c>proxy/bridge.py</c> bridge_ws_reencrypt). The key is <c>sha256(prekey + secret)</c> (<c>proxy/tg_ws_proxy.py</c> _try_handshake).</fact>
+    <fact id="F-E2E" status="assumption">The proxy only handles the outer transport obfuscation. Messages are encrypted with the client's auth_key agreed with Telegram, which the proxy never has. So the router cannot read or alter messages, and clients see no certificate warnings.</fact>
+    <fact id="F-DEPS" status="verified" sources="S-T">Required Python packages: <c>httpx[http2]</c> (with <c>h2</c>) and <c>certifi</c>, all pure Python. <c>cryptography</c> is optional. Without it, <c>proxy/_aes.py</c> calls the system OpenSSL <c>libcrypto</c> through ctypes, and its comment names "Entware on routers" as the target. Only the <c>--fake-tls-domain</c> mode needs <c>cryptography</c> (X25519).</fact>
+    <fact id="F-NO-ARM" status="verified" sources="S-T">Release binaries exist only for Windows, macOS and Linux x86_64. On the router it runs from source.</fact>
+    <fact id="F-ENTRY" status="verified" sources="S-T"><c>proxy/tg_ws_proxy.py</c> can be run directly from any working directory: it adds the repo root to <c>sys.path</c> itself when run as a script.</fact>
+    <fact id="F-DEFAULTS" status="verified" sources="S-T">Defaults: <c>--host 127.0.0.1</c>, <c>--port 1443</c>. Without <c>--secret</c>, a random 16-byte secret is generated on every start (<c>os.urandom(16)</c>), so the client link would change on each restart.</fact>
+    <fact id="F-LINKHOST" status="verified" sources="S-T">With <c>--host 0.0.0.0</c>, the printed link uses the source address of the route to 8.8.8.8 (<c>proxy/utils.py</c> get_link_host). On a router that is the WAN address, so the link would be wrong for LAN clients.</fact>
+    <fact id="F-LINK" status="verified" sources="S-T">On start, the proxy logs a link <c>tg://proxy?server=…&amp;port=…&amp;secret=dd&lt;secret&gt;</c>. The <c>dd</c> prefix selects padded intermediate mode.</fact>
+    <fact id="F-CFDOMAINS" status="verified" sources="S-T">The CfProxy fallback domain list is downloaded from the author's GitHub (<c>.github/cfproxy-domains.txt</c>, 20 domains). Fallback traffic passes through third-party infrastructure but stays MTProto-encrypted. <c>docs/RU/CfWorker.md</c> explains how to use your own Cloudflare Worker instead.</fact>
+    <fact id="F-MEDIA-TIP" status="verified" sources="S-T">The README advises: if photos and videos do not load, keep only <c>4:149.154.167.220</c> in the DC → IP setting, or clear it.</fact>
+    <fact id="F-CALLS" status="reported">Telegram routes calls only through SOCKS5 proxies, so calls do not go through an MTProto proxy.</fact>
+    <fact id="F-HOTPATH" status="verified" sources="S-T">Per chunk of up to 64 KB: AES-CTR runs in OpenSSL (C), WebSocket masking uses big-integer XOR (C inside the interpreter), and only the asyncio loop and framing run in Python bytecode. Cost is per chunk, not per byte.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-PYTHON" status="accepted">
+      <statement>Run the upstream Python code as is. Do not rewrite it.</statement>
+      <rationale>The heavy work already runs in C (OpenSSL and interpreter internals). For one household's Telegram traffic, two Cortex-A53 cores are expected to be enough. Upstream changes fast to keep up with blocking (WebSocket, then Cloudflare, then HTTP/2 to Cloudflare, then fake TLS), and running upstream code keeps those changes for free.</rationale>
+      <alternatives>
+        <alternative outcome="deferred">
+          <option>Rewrite the proxy core in Rust (tokio, rustls, tokio-tungstenite, h2) as a small static binary.</option>
+          <reason>Only worth it if measurement shows the router is CPU-bound, or to support weak routers that cannot fit Python (MIPS, 16 MB flash). A rewrite is a fork that has to chase upstream forever. The upstream tests (about 5,000 lines) would serve as its spec.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Rewrite in C, like zapret2.</option>
+          <reason>zapret2 needs C because it works at packet level in very small firmware. This proxy parses TLS, HTTP/2 and WebSocket from the network. Doing that by hand without memory safety is a large risk for little gain.</reason>
+        </alternative>
+        <alternative outcome="fallback">
+          <option>Go.</option>
+          <reason>Even easier cross-compiling than Rust, at the cost of a bigger binary and more RAM. Acceptable if a rewrite ever happens.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-LANHOST" status="accepted">
+      <statement>Bind to the router's LAN address (<c>--host 192.168.1.1</c>), not <c>0.0.0.0</c>, with a fixed secret.</statement>
+      <rationale>This makes the printed link correct (see F-LINKHOST), keeps the proxy off the WAN, and keeps the client setting valid across restarts (see F-DEFAULTS).</rationale>
+    </decision>
+    <decision id="D-SERVICE" status="accepted">
+      <statement>Run it as a procd service <c>/etc/init.d/tgwsproxy</c> with respawn, and control it from LuCI System → Startup.</statement>
+      <rationale>Gives an on/off control in the web interface without writing a LuCI app. A dedicated LuCI page is a later option, see <c>06-luci-and-upgrades.xml</c>.</rationale>
+    </decision>
+    <decision id="D-CLIENTS" status="accepted">
+      <statement>Configure clients with a <c>https://t.me/proxy?server=192.168.1.1&amp;port=1443&amp;secret=dd…</c> link sent to Saved Messages. Each client switches the proxy on or off itself.</statement>
+      <rationale>One link sets up every device. <c>t.me</c> links are reliably tappable inside Telegram, while <c>tg://</c> links sometimes are not.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>Phone automation: iOS Shortcuts opening the link when joining home Wi-Fi, or Tasker on Android.</option>
+          <reason>Telegram still asks for confirmation, nothing switches it off when leaving home, and Android automation tools cannot change Telegram settings.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Expose the proxy on WAN so it works away from home.</option>
+          <reason>Needs a public IP, which many home ISPs do not provide (carrier NAT), and opens a port to the internet.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+  </decisions>
+
+  <requirements>
+    <requirement id="R-LAN-ONLY" ears="ubiquitous" priority="must">
+      <statement>THE PROXY SHALL listen only on the router's LAN address.</statement>
+      <acceptance>
+        <criterion><c>netstat -tln</c> on the router shows <c>192.168.1.1:1443</c> and no <c>0.0.0.0:1443</c>.</criterion>
+      </acceptance>
+    </requirement>
+    <requirement id="R-STABLE-SECRET" ears="ubiquitous" priority="must">
+      <statement>THE PROXY SHALL use the same secret across restarts and reboots.</statement>
+    </requirement>
+    <requirement id="R-RESPAWN" ears="unwanted" priority="must">
+      <statement>IF the proxy process exits unexpectedly, THEN procd SHALL restart it.</statement>
+    </requirement>
+    <requirement id="R-CONTROL" ears="ubiquitous" priority="should">
+      <statement>THE ROUTER SHALL let the owner enable, start and stop the proxy from LuCI without SSH.</statement>
+      <acceptance>
+        <criterion><c>tgwsproxy</c> appears in System → Startup with Enable, Start and Stop.</criterion>
+        <criterion>System Log shows <c>Listening on 192.168.1.1:1443</c> and the client link after start.</criterion>
+      </acceptance>
+    </requirement>
+  </requirements>
+
+  <design>
+    <section id="SEC-INSTALL" title="Install (one time, over SSH)">
+      <code lang="sh">apk update                      # opkg on OpenWrt 24.10 and older
+apk add python3 python3-pip libopenssl ca-bundle
+pip install "httpx[http2]" certifi   # cryptography is not needed
+
+mkdir -p /opt &amp;&amp; cd /opt
+wget -O tgws.tar.gz https://github.com/Flowseal/tg-ws-proxy/archive/refs/heads/main.tar.gz
+tar xzf tgws.tar.gz &amp;&amp; mv tg-ws-proxy-main tg-ws-proxy &amp;&amp; rm tgws.tar.gz
+
+openssl rand -hex 16           # the fixed secret</code>
+    </section>
+    <section id="SEC-SERVICE" title="procd service /etc/init.d/tgwsproxy">
+      <code lang="sh">#!/bin/sh /etc/rc.common
+START=99
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/bin/python3 -u /opt/tg-ws-proxy/proxy/tg_ws_proxy.py \
+		--host 192.168.1.1 --port 1443 --secret YOUR_SECRET
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}</code>
+      <p>After <c>chmod +x</c>, the service appears in LuCI System → Startup. stdout and stderr go to the system log.</p>
+    </section>
+    <section id="SEC-CLIENTS" title="Client setup">
+      <list>
+        <item>Link: send <c>https://t.me/proxy?server=192.168.1.1&amp;port=1443&amp;secret=dd&lt;secret&gt;</c> to Saved Messages, tap it, then Connect.</item>
+        <item>Manual entry: type MTProto, server <c>192.168.1.1</c>, port <c>1443</c>, secret <c>dd</c> + the 32 hex characters.</item>
+        <item>Android: Settings → Data and Storage → Proxy Settings → Use Proxy, then select the proxy.</item>
+        <item>iOS: Settings → Data and Storage → Proxy → Use Proxy, then select the proxy.</item>
+        <item>Telegram Desktop: Settings → Advanced → Connection type → Use custom proxy, then select the proxy.</item>
+        <item>Once a proxy exists, a shield icon in the chat list header opens the proxy settings for quick switching.</item>
+        <item>Status under the proxy: "Connected" or "Available, ping N ms" is fine. "Unavailable" means the device is not on the home network or the service is down.</item>
+      </list>
+    </section>
+  </design>
+
+  <risks>
+    <risk id="RK-AWAY" likelihood="high">
+      <description>Away from home the proxy is unreachable and Telegram hangs on "Connecting to proxy".</description>
+      <mitigation>Switch it off through the shield icon. The lasting fix is the transparent mode in <c>05-telegram-transparent.xml</c>, which needs no client setting at all.</mitigation>
+    </risk>
+    <risk id="RK-UPGRADE" likelihood="high">
+      <description>An OpenWrt sysupgrade wipes pip-installed packages and <c>/opt</c>.</description>
+      <mitigation>See <c>06-luci-and-upgrades.xml</c>: package it, or keep files listed in <c>/etc/sysupgrade.conf</c> plus a reinstall script.</mitigation>
+    </risk>
+    <risk id="RK-CPU" likelihood="low">
+      <description>Python overhead limits throughput on large media downloads.</description>
+      <mitigation>Measure (T-MEASURE) before deciding on a rewrite (D-PYTHON).</mitigation>
+    </risk>
+  </risks>
+
+  <tasks>
+    <task id="T-PY" status="todo">Install Python and dependencies on the router (SEC-INSTALL).</task>
+    <task id="T-SVC" status="todo" depends="T-PY">Create the procd service with a fixed secret, enable and start it from LuCI.</task>
+    <task id="T-CLIENT" status="todo" depends="T-SVC">Send the t.me/proxy link to Saved Messages and connect each household device.</task>
+    <task id="T-MEASURE" status="todo" depends="T-CLIENT">Watch router CPU (<c>top</c>) while downloading a large video in Telegram through the proxy.</task>
+  </tasks>
+
+  <related>
+    <ref spec="telegram-transparent" file="05-telegram-transparent.xml"/>
+    <ref spec="luci-and-upgrades" file="06-luci-and-upgrades.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-T" href="https://github.com/Flowseal/tg-ws-proxy" revision="3fc8b9e (2026-11-23)">Flowseal/tg-ws-proxy: source code, Dockerfile, docs/README.md</source>
+  </sources>
+</spec>

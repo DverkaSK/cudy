@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="router" version="1" status="agreed" updated="2026-12-09">
+  <title>Router hardware and firmware</title>
+  <summary>A Cudy WR3000U v1 is flashed with OpenWrt. Its hardware has plenty of headroom for zapret2 and for a Python proxy. The hardware figures come from a third-party wiki and still need checking against the device and the official OpenWrt page.</summary>
+
+  <facts>
+    <fact id="F-SOC" status="reported" sources="S-TID">SoC MediaTek MT7981B: 2× ARM Cortex-A53 at 1.3 GHz, 64-bit (aarch64).</fact>
+    <fact id="F-RAM" status="reported" sources="S-TID">RAM: 512 MiB.</fact>
+    <fact id="F-FLASH" status="reported" sources="S-TID">Flash: 256 MiB. The "256MB" in the product listing name refers to flash, not RAM. Chip type is not documented.</fact>
+    <fact id="F-PORTS" status="reported" sources="S-TID">1× WAN and 4× LAN gigabit Ethernet (MediaTek MT7531 switch), 1× USB 3.0, Wi-Fi 6 AX3000 (MT7976CN), serial console 3.3 V TTL 115200 8N1, power 12 V 1.5 A.</fact>
+    <fact id="F-OPENWRT" status="reported" sources="S-TID">OpenWrt target <c>mediatek/filogic</c>, package architecture <c>aarch64_cortex-a53</c>. The wiki lists 25.12.6 as the current supported version and support commit <c>b9d7b448c256bb3860c7965ccf599c29c4847cb4</c>. It also warns that the device has multiple hardware revisions.</fact>
+    <fact id="F-TOH-BLOCKED" status="verified">The official OpenWrt Table of Hardware page for this device could not be read by an automated fetch (bot protection). It has to be opened in a browser.</fact>
+    <fact id="F-SIGNED" status="reported" sources="S-FORUM">Some Cudy models need a Cudy-signed intermediate OpenWrt image before the official OpenWrt sysupgrade image can be flashed. Whether this applies to the WR3000U is not known.</fact>
+    <fact id="F-STOCK" status="assumption">The stock Cudy firmware is OpenWrt-based but closed: custom packages and web interface changes are not possible.</fact>
+    <fact id="F-APK" status="assumption">OpenWrt 25.12 uses <c>apk</c> as the package manager. 24.10 and older use <c>opkg</c>. Check on the device.</fact>
+    <fact id="F-ACCESS" status="reported">After flashing, the web interface (LuCI) is at <c>http://192.168.1.1</c> and SSH at <c>root@192.168.1.1</c>. Windows 10 and later have an SSH client built in.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-FW" status="accepted">
+      <statement>Flash the latest stable OpenWrt release that supports the WR3000U v1.</statement>
+      <rationale>The stock firmware cannot run zapret2 or tg-ws-proxy. The hardware (aarch64, 512 MiB RAM, 256 MiB flash) is enough for both, including a full Python 3 install.</rationale>
+    </decision>
+  </decisions>
+
+  <requirements>
+    <requirement id="R-LUCI" ears="ubiquitous" priority="must">
+      <statement>THE ROUTER SHALL run OpenWrt with the LuCI web interface and SSH access from the LAN.</statement>
+      <acceptance>
+        <criterion>LuCI opens at <c>http://192.168.1.1</c> from a LAN device.</criterion>
+        <criterion>SSH login as root works from the LAN with a password or key set on first login.</criterion>
+      </acceptance>
+    </requirement>
+    <requirement id="R-NO-WAN-ADMIN" ears="ubiquitous" priority="must">
+      <statement>THE ROUTER SHALL NOT expose LuCI, SSH or the Telegram proxy port on the WAN interface.</statement>
+      <acceptance>
+        <criterion>The default OpenWrt firewall zone for WAN keeps rejecting input. No port forwards to router services exist.</criterion>
+      </acceptance>
+    </requirement>
+  </requirements>
+
+  <questions>
+    <question id="Q-SPECS" status="open">
+      <text>Are the RAM and flash sizes right for this exact unit and hardware revision?</text>
+      <verify>Read the label on the device and the OpenWrt ToH page in a browser. After flashing, run <c>free -m</c> and <c>cat /proc/mtd</c>.</verify>
+    </question>
+    <question id="Q-INSTALL" status="open">
+      <text>What is the install path from stock firmware: a direct upload in the Cudy web interface, or a Cudy-signed intermediate image first?</text>
+      <verify>Read the install section of the support commit and the OpenWrt ToH page.</verify>
+    </question>
+  </questions>
+
+  <tasks>
+    <task id="T-TOH" status="todo">Open the OpenWrt ToH page for the Cudy WR3000U v1 in a browser and confirm hardware, revision and install method.</task>
+    <task id="T-FLASH" status="todo" depends="T-TOH">Flash OpenWrt following the documented path. Keep the stock firmware image for recovery.</task>
+    <task id="T-FIRST" status="todo" depends="T-FLASH">Set the root password, add an SSH key, set up Wi-Fi and note the LAN address.</task>
+  </tasks>
+
+  <related>
+    <ref spec="overview" file="00-overview.xml"/>
+    <ref spec="luci-and-upgrades" file="06-luci-and-upgrades.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-TID" href="https://techinfodepot.shoutwiki.com/wiki/Cudy_WR3000U_v1">TechInfoDepot: Cudy WR3000U v1 (page revision 2026-11-15)</source>
+    <source id="S-TOH" href="https://openwrt.org/toh/cudy/wr3000u_v1">OpenWrt Table of Hardware: Cudy WR3000U v1 (not read, bot protection)</source>
+    <source id="S-FORUM" href="https://forum.openwrt.org/t/support-for-cudy-wr3000/155463">OpenWrt forum: Support for Cudy WR3000</source>
+  </sources>
+</spec>

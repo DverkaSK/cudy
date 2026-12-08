@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="telegram-transparent" version="1" status="draft" updated="2026-12-09">
+  <title>Transparent Telegram mode (proposed)</title>
+  <summary>Telegram clients stay set to a direct connection. At home, the router intercepts their connections to Telegram addresses and hands them to tg-ws-proxy. Away from home, Telegram connects directly. Nothing has to be switched in the app. This needs a patch to tg-ws-proxy and a short experiment first.</summary>
+
+  <context>
+    <p>Telegram has no setting to use a proxy only on certain networks. Moving the decision to the router makes the proxy invisible to the client: at home the router is on the path, away from home it is not.</p>
+  </context>
+
+  <facts>
+    <fact id="F-NO-PER-NETWORK" status="reported">Telegram clients have no per-network proxy setting.</fact>
+    <fact id="F-NO-TRANSPARENT" status="verified" sources="S-T">tg-ws-proxy does not support transparent interception today. It derives the key as <c>sha256(prekey + secret)</c> (<c>proxy/tg_ws_proxy.py</c>, _try_handshake). A client that thinks it connects directly uses no secret, so the proxy would reject it as a bad handshake. The code has no <c>SO_ORIGINAL_DST</c> handling.</fact>
+    <fact id="F-DIRECT-HEADER" status="verified" sources="S-Z">Direct Telegram connections also start with the 64-byte obfuscation header. zapret2 detects <c>mtproto_initial</c> on direct traffic using the key and IV carried in the header, so a secretless proxy can remove the obfuscation the same way.</fact>
+    <fact id="F-ORIGDST" status="reported">For connections redirected with nftables <c>redirect</c>, Linux keeps the original destination. It can be read with <c>getsockopt(SOL_IP, SO_ORIGINAL_DST=80)</c>.</fact>
+    <fact id="F-CIDR" status="reported" sources="S-CIDR">Telegram publishes its address ranges at <c>core.telegram.org/resources/cidr.txt</c>.</fact>
+    <fact id="F-NO-LOOP" status="assumption">The proxy's own outgoing connections come from the router through the output chain, not prerouting. A redirect rule in prerouting for LAN traffic therefore cannot catch them, so there is no loop.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-TRANSPARENT" status="proposed">
+      <statement>Add a transparent listener to tg-ws-proxy and redirect LAN connections to Telegram ranges into it with nftables.</statement>
+      <rationale>It is the only option that gives "proxy at home, direct away" without touching the client. The change is small, estimated at about 100 lines, because WebSocket transport, re-encryption and fallbacks already exist.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>Client-side automation (iOS Shortcuts, Tasker).</option>
+          <reason>See <c>04-tg-ws-proxy.xml</c> D-CLIENTS.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Expose the proxy on WAN.</option>
+          <reason>See <c>04-tg-ws-proxy.xml</c> D-CLIENTS.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-UPSTREAM" status="proposed">
+      <statement>Offer the patch upstream as a pull request instead of keeping a fork.</statement>
+      <rationale>The feature is useful to any router user, and an upstream merge removes the maintenance burden.</rationale>
+    </decision>
+  </decisions>
+
+  <requirements>
+    <requirement id="R-INTERCEPT" ears="event" priority="must">
+      <statement>WHEN a LAN client opens a TCP connection to a Telegram address range on port 443, 80 or 5222, THE ROUTER SHALL redirect it to the transparent listener of tg-ws-proxy.</statement>
+      <acceptance>
+        <criterion>With no proxy configured in Telegram, the proxy log shows the phone's connections while it is on home Wi-Fi.</criterion>
+      </acceptance>
+    </requirement>
+    <requirement id="R-SECRETLESS" ears="event" priority="must">
+      <statement>WHEN the transparent listener accepts a connection, THE PROXY SHALL remove the obfuscation with the key taken from the client header (no secret), pick the DC, and relay through the existing WebSocket path.</statement>
+    </requirement>
+    <requirement id="R-AWAY" ears="state" priority="must">
+      <statement>WHILE the client is outside the home network, THE CLIENT SHALL work with its default direct settings and no router involvement.</statement>
+    </requirement>
+    <requirement id="R-IPV6" ears="optional" priority="must">
+      <statement>WHERE IPv6 is enabled on the LAN, THE ROUTER SHALL intercept IPv6 connections to Telegram ranges too, or IPv6 SHALL be disabled for LAN clients.</statement>
+    </requirement>
+  </requirements>
+
+  <design>
+    <section id="SEC-FLOW" title="Connection path">
+      <list ordered="true">
+        <item>The phone sends a SYN to a Telegram address, e.g. <c>149.154.167.51:443</c>.</item>
+        <item>An nftables prerouting rule <c>ip daddr &lt;telegram ranges&gt; tcp dport {443, 80, 5222} redirect to :1444</c> rewrites the destination to the router. conntrack remembers the original destination.</item>
+        <item>The router's TCP stack completes the handshake. conntrack rewrites the replies so they appear to come from the Telegram address.</item>
+        <item>tg-ws-proxy accepts the socket and reads the original destination with <c>SO_ORIGINAL_DST</c>.</item>
+        <item>It reads the first 64 bytes and removes the obfuscation using the key and IV from the header itself.</item>
+        <item>It opens its own TLS WebSocket to <c>kws{N}.web.telegram.org</c> and relays both ways, re-encrypting the outer layer. Replies to the client use direct-mode keys.</item>
+      </list>
+      <p>There are two separate TCP connections, phone ↔ router and router ↔ Telegram. This differs from zapret2, which edits packets of a single end-to-end connection.</p>
+    </section>
+    <section id="SEC-PATCH" title="Patch outline">
+      <list>
+        <item>A second listener (port 1444) for redirected connections.</item>
+        <item>Key derivation without secret: the key is the prekey itself instead of <c>sha256(prekey + secret)</c>.</item>
+        <item>DC selection: from the header if direct-mode clients fill the DC field, otherwise from the original destination IP through a subnet → DC table.</item>
+        <item>Client-side encryption with direct-mode keys.</item>
+      </list>
+    </section>
+  </design>
+
+  <questions>
+    <question id="Q-DC-FIELD" status="open">
+      <text>Do Telegram clients write the DC number into the header in direct mode, as they do in proxy mode?</text>
+      <verify>Capture the first packets of phone → Telegram connections on the router with <c>tcpdump</c>. Decrypt the 64-byte header with a short Python script (about 20 lines) using the key and IV from the header. Check that the protocol tag (<c>EF EF EF EF</c>, <c>EE EE EE EE</c> or <c>DD DD DD DD</c>) is present and whether the DC field is filled.</verify>
+    </question>
+    <question id="Q-CLIENTS" status="open">
+      <text>How do Android, iOS and Desktop clients differ: IPv6 preference, ports, separate media addresses, fallback transports when direct connections struggle?</text>
+      <verify>Watch live traffic from each client type during the same capture session.</verify>
+    </question>
+  </questions>
+
+  <tasks>
+    <task id="T-CAPTURE" status="todo">After OpenWrt is installed, capture direct Telegram connections from a phone and decode the headers (Q-DC-FIELD).</task>
+    <task id="T-PATCH" status="todo" depends="T-CAPTURE">Write the tg-ws-proxy patch, choosing the DC source from the capture results.</task>
+    <task id="T-NFT" status="todo" depends="T-PATCH">Add the nftables redirect rule, IPv4 and IPv6 (or disable IPv6 on the LAN).</task>
+    <task id="T-PR" status="todo" depends="T-NFT">Open a pull request upstream.</task>
+  </tasks>
+
+  <related>
+    <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
+    <ref spec="zapret2" file="02-zapret2.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-T" href="https://github.com/Flowseal/tg-ws-proxy" revision="3fc8b9e (2026-11-23)">Flowseal/tg-ws-proxy</source>
+    <source id="S-Z" href="https://github.com/bol-van/zapret2" revision="9790228 (2026-12-08)">bol-van/zapret2: nfq2/protocol.c, nfq2/desync.c</source>
+    <source id="S-CIDR" href="https://core.telegram.org/resources/cidr.txt">Telegram address ranges</source>
+  </sources>
+</spec>

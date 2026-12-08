@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="hostlists" version="1" status="agreed" updated="2026-12-09">
+  <title>Hostlists: what goes through zapret2</title>
+  <summary>A small hand-picked list of services known to be blocked by DPI, plus the zapret2 autolist for everything else, plus a short exclude list. No huge registry dumps, and no scheduled cleanup.</summary>
+
+  <context>
+    <p>Many public lists are built for VPN routing ("send all of this through the VPN") and mix two different problems:</p>
+    <list>
+      <item>Blocked inside Russia by the ISP (YouTube, Discord, rutracker). zapret2 can help with these.</item>
+      <item>Blocked by the service itself for Russian IPs (Adobe, JetBrains, ChatGPT, Spotify, Adidas). A foreign IP is needed. zapret2 cannot help, and such entries only add load.</item>
+    </list>
+  </context>
+
+  <facts>
+    <fact id="F-FLOWSEAL" status="verified" sources="S-FLOWSEAL">Flowseal <c>list-general.txt</c>: 60 lines. Discord domains, <c>googlevideo.com</c>, Cloudflare domains, DoH resolvers (prefixed with <c>^</c> for exact match) and Twitch extensions (7tv, betterttv, frankerfacez). Made for zapret.</fact>
+    <fact id="F-ITDOG-SERVICES" status="verified" sources="S-ITDOG">itdoginfo/allow-domains <c>Services/</c> has one list per service, 17 to 20 lines each: cloudflare, cloudfront, digitalocean, discord, google_ai, google_meet, google_play, hdrezka, hetzner, meta, ovh, roblox, telegram, tiktok, twitter, youtube.</fact>
+    <fact id="F-ITDOG-INSIDE" status="verified" sources="S-ITDOG"><c>Russia/inside-raw.lst</c>: 1,183 lines. It mixes ISP-blocked sites with geoblocked ones (e.g. 1337x.to next to adobe.com, adidas.com).</fact>
+    <fact id="F-AF-COMMUNITY" status="verified" sources="S-AF-COMMUNITY">antifilter community <c>domains.lst</c>: 487 lines of user reports. It mixes in geoblocks such as account.jetbrains.com, ab.chatgpt.com, accounts.spotify.com.</fact>
+    <fact id="F-REFILTER" status="verified" sources="S-REFILTER">Re:filter <c>domains_all.lst</c>: 81,460 lines. The registry cleaned of dead domains, mostly small sites.</fact>
+    <fact id="F-ANTIFILTER" status="verified" sources="S-ANTIFILTER">antifilter <c>domains.lst</c>: 1,891,205 lines, the whole registry. Mostly dead casino and pharmacy mirrors.</fact>
+    <fact id="F-RULIST" status="verified" sources="S-RULIST">bol-van/rulist <c>reestr_hostname.txt</c>: 1,761,287 lines, the same registry from the zapret author, plus resolved IP lists. zapret2's <c>ipset/get_reestr_*.sh</c> scripts download it.</fact>
+    <fact id="F-GEOSITE" status="reported" sources="S-GEOSITE">runetfreedom russia-blocked-geosite: 700,000+ domains merged from antifilter and Re:filter, in <c>geosite.dat</c> format for Xray. Not usable by zapret2 as is.</fact>
+    <fact id="F-WHITELIST" status="reported" sources="S-WHITELIST">hxehex/russia-mobile-internet-whitelist is the opposite kind of list: what stays reachable on Russian mobile networks during shutdowns. Not relevant here.</fact>
+    <fact id="F-COUNTS-DATE" status="verified">All line counts above were measured on 2026-12-08 by downloading the files.</fact>
+    <fact id="F-EXCLUDE-DEFAULT" status="verified" sources="S-Z">The default <c>zapret-hosts-user-exclude.txt</c> holds only local ranges (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, ::1, fc00::/7, fe80::/10).</fact>
+    <fact id="F-LIST-SYNTAX" status="verified" sources="S-Z">Hostlists cover subdomains automatically. A leading <c>^</c> turns that off for one entry, and a leading <c>!</c> makes a local exception. Lines starting with <c>#</c> are comments. gzip is supported. Lists are re-read when the files change, with no restart.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-BASE" status="accepted">
+      <statement>The user hostlist is Flowseal <c>list-general.txt</c> plus the itdoginfo service lists for youtube, discord, twitter and meta. Add other services only when needed.</statement>
+      <rationale>A couple of hundred domains, all known to be DPI-blocked, all under control. Each line is there for a reason.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>itdoginfo hetzner, ovh and digitalocean lists.</option>
+          <reason>Blocks on hosting providers are likely at IP level, where zapret2 cannot help.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Mixed lists as the base: <c>Russia/inside-raw.lst</c> or the antifilter community list.</option>
+          <reason>They carry geoblocks that zapret2 cannot fix.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Full registry dumps: antifilter <c>domains.lst</c>, rulist, Re:filter, runetfreedom geosite.</option>
+          <reason>Hundreds of thousands to millions of mostly dead domains. No benefit, only router memory used.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-AUTOLIST" status="accepted">
+      <statement>Rely on the zapret2 autolist for anything not in the user hostlist.</statement>
+      <rationale>It learns from real failures on real browsing, so it grows only with what is actually used. See <c>02-zapret2.xml</c> SEC-DETECTOR.</rationale>
+    </decision>
+    <decision id="D-NO-CLEANUP" status="accepted">
+      <statement>Do not review or clean the autolist on a schedule. Touch it only when a specific site breaks.</statement>
+      <rationale>zapret2 never removes autolist entries, but the file only grows with hosts that failed repeatedly for this household: tens to a few hundred lines over a year. Lookup is a hash table, so size does not affect speed. A wrong entry almost always only means a strategy is applied for nothing.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>Review the autolist every week or two.</option>
+          <reason>Routine work with no benefit. The owner rejected it.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>A cron job that wipes the autolist monthly.</option>
+          <reason>Brings back the "three failed visits" delay for every site and gains almost nothing.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-EXCLUDE" status="accepted">
+      <statement>Add Russian banks, government services and other strict sites to <c>zapret-hosts-user-exclude.txt</c> as they come up.</statement>
+      <rationale>They sit behind anti-DDoS services that may reject unusual segmentation, and they are not blocked, so they gain nothing from a strategy.</rationale>
+    </decision>
+  </decisions>
+
+  <tasks>
+    <task id="T-BUILD-LIST" status="todo">Build the user hostlist from Flowseal <c>list-general.txt</c> and itdoginfo <c>Services/{youtube,discord,twitter,meta}.lst</c>, de-duplicated. Commit it to this repo.</task>
+    <task id="T-EXCLUDE" status="todo">Start the exclude list with the banks and government sites the household uses.</task>
+  </tasks>
+
+  <related>
+    <ref spec="zapret2" file="02-zapret2.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-FLOWSEAL" href="https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/main/lists/list-general.txt">Flowseal/zapret-discord-youtube list-general.txt</source>
+    <source id="S-ITDOG" href="https://github.com/itdoginfo/allow-domains">itdoginfo/allow-domains</source>
+    <source id="S-AF-COMMUNITY" href="https://community.antifilter.download/list/domains.lst">antifilter community domains.lst</source>
+    <source id="S-REFILTER" href="https://github.com/1andrevich/Re-filter-lists">1andrevich/Re-filter-lists</source>
+    <source id="S-ANTIFILTER" href="https://antifilter.download/list/domains.lst">antifilter.download domains.lst</source>
+    <source id="S-RULIST" href="https://github.com/bol-van/rulist">bol-van/rulist</source>
+    <source id="S-GEOSITE" href="https://github.com/runetfreedom/russia-blocked-geosite">runetfreedom/russia-blocked-geosite</source>
+    <source id="S-WHITELIST" href="https://github.com/hxehex/russia-mobile-internet-whitelist">hxehex/russia-mobile-internet-whitelist</source>
+    <source id="S-Z" href="https://github.com/bol-van/zapret2" revision="9790228 (2026-12-08)">bol-van/zapret2</source>
+  </sources>
+</spec>

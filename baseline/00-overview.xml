@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="overview" version="1" status="agreed" updated="2026-12-08">
+  <title>Home router: overview</title>
+  <summary>A Cudy WR3000U running OpenWrt gives every device on the home network access to services that Russian ISPs block or throttle. zapret2 handles DPI-based blocking. tg-ws-proxy handles Telegram. Once set up, it should not need routine manual maintenance.</summary>
+
+  <scope>
+    <in>DPI bypass for HTTP, HTTPS and QUIC traffic of home devices, done on the router by zapret2.</in>
+    <in>Telegram access through tg-ws-proxy running on the router.</in>
+    <in>Control through the OpenWrt web interface (LuCI) wherever possible.</in>
+    <out>Services that refuse Russian IP addresses themselves (geoblocks: Adobe, JetBrains, ChatGPT, Spotify and so on). They need a foreign IP address, which means a VPN or proxy server outside the country. That is not part of this setup.</out>
+    <out>Destinations blocked by IP address. zapret2 cannot bypass IP blocks. tg-ws-proxy covers Telegram only.</out>
+  </scope>
+
+  <context>
+    <p>There are two kinds of ISP-side blocking, and the tools differ in what they can do about them.</p>
+    <list>
+      <item>DPI blocking. Equipment at the ISP reads the start of each connection: the site name (SNI) in a TLS ClientHello, the QUIC Initial packet, or a known protocol signature. It then drops, resets or slows that connection. The packets can be shaped so that the DPI misreads them while the real server still understands them. This is what zapret2 does.</item>
+      <item>IP blocking. Packets to certain addresses are dropped whatever they contain. Reshaping packets cannot help. The only fix is to reach the service through some other address.</item>
+    </list>
+  </context>
+
+  <facts>
+    <fact id="F-IP" status="verified" sources="S-ZAPRET2">The zapret2 manual says plainly that zapret cannot bypass IP blocks (section "Проверка блока по IP").</fact>
+    <fact id="F-YT" status="assumption">YouTube is not blocked by IP because its video servers share Google infrastructure with Search, Gmail, Play, Android push, Google Cloud customers and embedded widgets. An IP block would break much of the web. A DPI block on names like <c>*.googlevideo.com</c> is precise and can throttle instead of block.</fact>
+    <fact id="F-2018" status="reported">During the 2018 attempt to block Telegram, millions of IP addresses were blocked, including large Amazon and Google Cloud ranges. Many unrelated services broke while Telegram kept working through proxies.</fact>
+    <fact id="F-DISCORD" status="reported">The Discord website, API, gateway and CDN sit behind Cloudflare, which shares its addresses with a large part of the web. Discord voice uses UDP to <c>*.discord.media</c> servers.</fact>
+    <fact id="F-DISCORD-SIG" status="verified" sources="S-ZAPRET2">The first Discord voice packet (IP Discovery) has a fixed shape: 74 bytes, header <c>00 01 00 46</c>, then 64 zero bytes. DPI can match it easily. zapret2 recognises it as <c>discord_ip_discovery</c> and ships a strategy for it.</fact>
+    <fact id="F-TG-AS" status="reported">Telegram runs its own autonomous system (AS62041) with dedicated ranges such as <c>149.154.160.0/20</c> and <c>91.108.0.0/16</c> subnets. Blocking those addresses hits almost nothing else, so an IP block on Telegram is cheap compared with Google or Cloudflare.</fact>
+    <fact id="F-16KB" status="verified" sources="S-ZAPRET2">The zapret2 changelog (v1.0.6) mentions a "16-kb block": connections to some foreign hosting stall after about 16 KB. Tricking the DPI about the site name helps less against this. How much it affects Discord or other services now is not known.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-OPENWRT" status="accepted">
+      <statement>Replace the stock Cudy firmware with OpenWrt.</statement>
+      <rationale>The stock firmware does not allow installing packages or extending the web interface. OpenWrt gives LuCI, SSH, a package manager, procd services and nftables. zapret2 targets OpenWrt routers first.</rationale>
+    </decision>
+    <decision id="D-ZAPRET2" status="accepted" sources="S-ZAPRET2">
+      <statement>Use zapret2 on the router for DPI bypass (YouTube, Discord and other DPI-blocked sites).</statement>
+      <rationale>It needs no outside server, runs on low-power routers and only looks at the first packets of each connection. Strategies are Lua scripts, so they can be changed without rebuilding anything.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>zapret (version 1, nfqws1).</option>
+          <reason>zapret2 is its successor. It moves strategies into Lua and adds payload filters and per-direction ranges. New work happens there.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-TGWS" status="accepted" sources="S-TGWS">
+      <statement>Use tg-ws-proxy on the router for Telegram.</statement>
+      <rationale>Telegram's MTProto connections start with a 64-byte header that DPI can recognise. The encryption key travels in that same header, so detection is cheap. tg-ws-proxy carries MTProto inside a TLS WebSocket to <c>kws{N}.web.telegram.org</c>, which looks like Telegram Web. It can also fall back to Cloudflare. It changes the transport rather than trying to fool the DPI.</rationale>
+      <alternatives>
+        <alternative outcome="deferred">
+          <option>A zapret2 strategy for the <c>mtproto_initial</c> payload (fakes plus splitting the 64-byte header).</option>
+          <reason>Not tested. It only helps when Telegram is blocked by DPI and not by IP. Kept as an experiment, see the zapret2 spec.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-LOWMAINT" status="accepted">
+      <statement>No routine manual chores. Manual action only when something visibly breaks.</statement>
+      <rationale>The owner does not want to review lists on a schedule. Every part (lists, autolist, services) is chosen so it can run untouched, with a short procedure for when something breaks.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>Review and clean the zapret2 autolist every week or two.</option>
+          <reason>Not needed. A wrong entry is almost always harmless. See the hostlists spec.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-FORMAT" status="accepted" sources="S-XML S-KIRO S-VIBEVM">
+      <statement>The baseline (what was researched and decided) lives in XML files under <c>baseline/</c>, checked against <c>baseline/spec.xsd</c>. Requirements use EARS wording. Decisions keep their rejected alternatives. Every fact carries a confidence status.</statement>
+      <rationale>XML tags give a clear structure that people and LLM agents both read reliably. Anthropic's prompting guide recommends XML tags for structuring material. The XSD catches missing fields, wrong values and broken id references before a commit. EARS wording comes from Kiro's requirements format.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>The vibevm XML dialect (PROP-045), where tag names carry the entity name, e.g. <c>&lt;THE-LAW fact="true"&gt;</c>.</option>
+          <reason>With arbitrary tag names a strict XSD cannot check the files. vibevm adopted XML on its owner's ruling that named tags are easier for a model. Its own measurement (2026-08-22) compared XML with Markdown of the same dialect and found no difference (36/36). It did not compare named tags with generic ones. That leaves no evidence the named form helps, so the checkable generic form wins for a standalone repo.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Plain Markdown for everything.</option>
+          <reason>The owner prefers XML for the baseline, and Markdown cannot be checked against a schema.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-SDD" status="accepted" sources="S-SPECKIT S-SDD-CMP">
+      <statement>Use GitHub Spec Kit (v1.4.9, Claude Code integration, Python scripts) for the work process: constitution, then spec, plan, tasks and implement for each new piece of work. Spec Kit artifacts stay Markdown, as Spec Kit expects. Every feature spec cites the baseline XML by file and id and updates the baseline when a decision changes.</statement>
+      <rationale>Spec Kit is the most widely used SDD toolkit at the end of 2026 (about 155k GitHub stars, release v1.4.9 on 2026-12-08). It works with Claude Code and other agents, needs no IDE, and is MIT-licensed. Its scripts hard-code <c>spec.md</c>, <c>plan.md</c> and <c>tasks.md</c> (<c>.specify/scripts/python/common.py</c>), so its artifacts stay Markdown. The XML baseline sits next to them as the source of truth.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>Patch Spec Kit so its commands write <c>spec.xml</c>, <c>plan.xml</c> and <c>tasks.xml</c>.</option>
+          <reason>The file names are hard-coded in scripts and in the generated skills. Patching them makes a private fork that breaks on every <c>specify</c> upgrade. Template overrides (<c>.specify/templates/overrides/</c>) change content only, not file names.</reason>
+        </alternative>
+        <alternative outcome="fallback">
+          <option>OpenSpec (Fission-AI): about 77k stars, a lighter change-based workflow aimed at existing codebases.</option>
+          <reason>A good choice if Spec Kit turns out heavy for small router changes.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>BMAD-METHOD.</option>
+          <reason>The heaviest process, with many agent roles and high token cost. Overkill for a home router.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Kiro.</option>
+          <reason>A commercial agentic IDE, while this repo is worked on from Claude Code. Its EARS requirement style is borrowed anyway.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Tessl.</option>
+          <reason>Aims at spec-as-source code generation and was still described as experimental in 2026 comparisons.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>vibevm.</option>
+          <reason>A package manager and agentic system with its own spec dialect and toolchain. Far more machinery than this repo needs.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+  </decisions>
+
+  <related>
+    <ref spec="router" file="01-router.xml"/>
+    <ref spec="zapret2" file="02-zapret2.xml"/>
+    <ref spec="hostlists" file="03-hostlists.xml"/>
+    <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
+    <ref spec="telegram-transparent" file="05-telegram-transparent.xml"/>
+    <ref spec="luci-and-upgrades" file="06-luci-and-upgrades.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-ZAPRET2" href="https://github.com/bol-van/zapret2" revision="9790228 (2026-12-08)">bol-van/zapret2: source code, docs/readme.md, docs/manual.md, docs/changes.txt</source>
+    <source id="S-TGWS" href="https://github.com/Flowseal/tg-ws-proxy" revision="3fc8b9e (2026-11-23)">Flowseal/tg-ws-proxy: source code and docs</source>
+    <source id="S-XML" href="https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/use-xml-tags">Anthropic: prompting best practices, using XML tags</source>
+    <source id="S-SPECKIT" href="https://github.com/github/spec-kit" revision="v1.4.9 (2026-12-08)">GitHub Spec Kit</source>
+    <source id="S-SDD-CMP" href="https://securityboulevard.com/2026/06/7-spec-driven-development-tools-spec-kit-kiro-openspec-tessl-more/">Security Boulevard (2026-06): 7 spec-driven development tools compared</source>
+    <source id="S-KIRO" href="https://kiro.dev/docs/specs/concepts">Kiro: specs, requirements in EARS notation</source>
+    <source id="S-VIBEVM" href="https://github.com/vibevm/vibevm">vibevm: PROP-045 "XML spec sources and materialisation targets" and its measurement RESULTS-2026-08-22</source>
+  </sources>
+</spec>
