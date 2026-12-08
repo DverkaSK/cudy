@@ -2,13 +2,14 @@
 
 Notes and specs for my home router: a Cudy WR3000U on OpenWrt running
 [zapret2](https://github.com/bol-van/zapret2) for DPI bypass and
-[tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) for Telegram.
+[tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) for Telegram, as our Rust port in `tg-ws-proxy/`.
 
 Nothing is installed on the router yet. This repo records what was researched and
 decided before the setup, and it is where the setup work will be planned.
 
 ## Layout
 
+- `tg-ws-proxy/`: the Telegram proxy for the router, ready to build and install (see its README)
 - `baseline/` holds what is known and decided, as XML checked against `baseline/spec.xsd`:
   - `00-overview.xml`: goals, the two kinds of blocking, top-level decisions
   - `01-router.xml`: hardware and OpenWrt
