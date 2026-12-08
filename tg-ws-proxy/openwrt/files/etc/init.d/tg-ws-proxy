@@ -1,0 +1,142 @@
+#!/bin/sh /etc/rc.common
+# tg-ws-proxy: Telegram over WebSocket for the LAN.
+
+START=95
+STOP=10
+USE_PROCD=1
+
+PROG=/usr/bin/tg-ws-proxy
+NFT_TABLE=tgws
+
+EXTRA_COMMANDS="link"
+EXTRA_HELP="	link	Print the tg:// link to open on a phone or computer"
+
+# Telegram networks, from https://core.telegram.org/resources/cidr.txt
+TG_V4="91.108.4.0/22, 91.108.8.0/22, 91.108.12.0/22, 91.108.16.0/22, 91.108.20.0/22, 91.108.56.0/22, 91.105.192.0/23, 149.154.160.0/20, 185.76.151.0/24"
+TG_V6="2001:b28:f23c::/48, 2001:b28:f23d::/48, 2001:b28:f23f::/48, 2001:67c:4e8::/48, 2a0a:f280::/32"
+
+lan_ip() {
+	local ip
+	ip="$(uci -q get network.lan.ipaddr)"
+	ip="${ip%%/*}"
+	echo "${ip:-192.168.1.1}"
+}
+
+lan_dev() {
+	local dev
+	dev="$(uci -q get network.lan.device)"
+	echo "${dev:-br-lan}"
+}
+
+get_secret() {
+	local secret
+	secret="$(uci -q get tg-ws-proxy.main.secret)"
+	if [ -z "$secret" ]; then
+		secret="$($PROG --gen-secret)" || return 1
+		uci -q set tg-ws-proxy.main.secret="$secret"
+		uci -q commit tg-ws-proxy
+		logger -t tg-ws-proxy "generated a new secret"
+	fi
+	echo "$secret"
+}
+
+append_dc_ip() {
+	procd_append_param command --dc-ip "$1"
+}
+
+append_cf_domain() {
+	procd_append_param command --cfproxy-domain "$1"
+}
+
+nft_down() {
+	nft delete table inet "$NFT_TABLE" 2>/dev/null
+	return 0
+}
+
+nft_up() {
+	local port="$1" block6="$2" dev
+	dev="$(lan_dev)"
+	local v6rule=""
+	[ "$block6" = 1 ] && v6rule="iifname \"$dev\" ip6 daddr @tg6 meta l4proto tcp reject with tcp reset
+		iifname \"$dev\" ip6 daddr @tg6 reject"
+	nft -f - <<-EOF
+		table inet $NFT_TABLE
+		delete table inet $NFT_TABLE
+		table inet $NFT_TABLE {
+			set tg4 { type ipv4_addr; flags interval; elements = { $TG_V4 } }
+			set tg6 { type ipv6_addr; flags interval; elements = { $TG_V6 } }
+			chain dstnat {
+				type nat hook prerouting priority dstnat - 5; policy accept;
+				iifname "$dev" ip daddr @tg4 tcp dport { 80, 443, 5222 } redirect to :$port
+			}
+			chain forward {
+				type filter hook forward priority filter - 5; policy accept;
+				$v6rule
+			}
+		}
+	EOF
+}
+
+start_service() {
+	config_load tg-ws-proxy
+
+	local enabled listen port pool_size cfproxy tcp_fallback transparent transparent_port block_ipv6 verbose secret
+	config_get_bool enabled main enabled 1
+	config_get listen main listen ""
+	config_get port main port 1443
+	config_get pool_size main pool_size 4
+	config_get_bool cfproxy main cfproxy 1
+	config_get_bool tcp_fallback main tcp_fallback 1
+	config_get_bool transparent main transparent 0
+	config_get transparent_port main transparent_port 1444
+	config_get_bool block_ipv6 main block_ipv6 1
+	config_get_bool verbose main verbose 0
+
+	if [ "$enabled" != 1 ]; then
+		nft_down
+		return 0
+	fi
+
+	[ -n "$listen" ] || listen="$(lan_ip)"
+	secret="$(get_secret)" || return 1
+
+	procd_open_instance
+	procd_set_param command "$PROG" --host "$listen" --port "$port" --pool-size "$pool_size" --link-host "$listen"
+	config_list_foreach main dc_ip append_dc_ip
+	config_list_foreach main cfproxy_domain append_cf_domain
+	[ "$cfproxy" = 1 ] || procd_append_param command --no-cfproxy
+	[ "$tcp_fallback" = 1 ] || procd_append_param command --no-tcp-fallback
+	[ "$transparent" = 1 ] && procd_append_param command --transparent "$listen:$transparent_port"
+	[ "$verbose" = 1 ] && procd_append_param command --verbose
+	# The secret goes in the environment, not on the command line seen by ps.
+	procd_set_param env TGWS_SECRET="$secret"
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param limits nofile="8192 8192"
+	procd_close_instance
+
+	if [ "$transparent" = 1 ]; then
+		nft_up "$transparent_port" "$block_ipv6"
+	else
+		nft_down
+	fi
+}
+
+stop_service() {
+	nft_down
+}
+
+service_triggers() {
+	procd_add_reload_trigger "tg-ws-proxy"
+	procd_add_interface_trigger "interface.*.up" "lan" /etc/init.d/tg-ws-proxy restart
+}
+
+link() {
+	local listen port secret
+	listen="$(uci -q get tg-ws-proxy.main.listen)"
+	[ -n "$listen" ] || listen="$(lan_ip)"
+	port="$(uci -q get tg-ws-proxy.main.port)"
+	secret="$(get_secret)" || return 1
+	echo "tg://proxy?server=$listen&port=${port:-1443}&secret=dd$secret"
+}

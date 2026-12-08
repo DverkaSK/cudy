@@ -1,0 +1,2 @@
+*.sh text eol=lf
+tg-ws-proxy/openwrt/** text eol=lf

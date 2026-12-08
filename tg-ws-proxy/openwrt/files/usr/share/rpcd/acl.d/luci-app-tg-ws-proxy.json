@@ -1,0 +1,17 @@
+{
+	"luci-app-tg-ws-proxy": {
+		"description": "Grant access to the Telegram proxy settings",
+		"read": {
+			"file": {
+				"/etc/init.d/tg-ws-proxy link": [ "exec" ]
+			},
+			"ubus": {
+				"service": [ "list" ]
+			},
+			"uci": [ "tg-ws-proxy" ]
+		},
+		"write": {
+			"uci": [ "tg-ws-proxy" ]
+		}
+	}
+}

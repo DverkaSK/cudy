@@ -1,0 +1,27 @@
+
+config tg-ws-proxy 'main'
+	# 0 stops the service without uninstalling it.
+	option enabled '1'
+	# Address Telegram clients connect to. Empty: the LAN address (network.lan.ipaddr).
+	option listen ''
+	option port '1443'
+	# 32 hex characters. Empty: generated on first start and saved here.
+	option secret ''
+	# Pre-opened WebSockets per DC and kind.
+	option pool_size '4'
+	# Fallback through Cloudflare for DCs without a direct WebSocket (DC1, DC3, DC5).
+	option cfproxy '1'
+	# Last resort: plain TCP to the DC (works only where MTProto is not blocked).
+	option tcp_fallback '1'
+	# Transparent mode: LAN devices need no proxy settings. Experimental.
+	option transparent '0'
+	option transparent_port '1444'
+	# Stop LAN devices from reaching Telegram over IPv6, so transparent mode
+	# sees all their Telegram traffic (it handles IPv4 only).
+	option block_ipv6 '1'
+	option verbose '0'
+	# WebSocket target per DC, DC:IP. Unset: 2 and 4 via 149.154.167.220.
+	#list dc_ip '2:149.154.167.220'
+	#list dc_ip '4:149.154.167.220'
+	# Own Cloudflare-proxied domains instead of the upstream list.
+	#list cfproxy_domain 'example.com'

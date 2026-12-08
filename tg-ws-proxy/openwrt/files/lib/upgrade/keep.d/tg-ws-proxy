@@ -1,0 +1,9 @@
+/usr/bin/tg-ws-proxy
+/usr/bin/tg-probe
+/etc/init.d/tg-ws-proxy
+/etc/rc.d/S95tg-ws-proxy
+/etc/rc.d/K10tg-ws-proxy
+/lib/upgrade/keep.d/tg-ws-proxy
+/www/luci-static/resources/view/tg-ws-proxy.js
+/usr/share/luci/menu.d/luci-app-tg-ws-proxy.json
+/usr/share/rpcd/acl.d/luci-app-tg-ws-proxy.json
