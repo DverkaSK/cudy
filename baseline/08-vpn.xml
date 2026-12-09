@@ -114,11 +114,11 @@
       <description>DNS requests for foreign names leave directly and reveal or break the routing.</description>
       <mitigation>Resolve foreign names through the VPN (or fake-ip mode) and test for leaks.</mitigation>
     </risk>
-    <risk id="RK-WHITELIST" likelihood="medium" impact="high">
+    <risk id="RK-WHITELIST" likelihood="medium">
       <description>The ISP switches to a white-list regime and foreign VPN servers become unreachable.</description>
       <mitigation>Keep servers that chain through a Russian address in the subscription at the end of the failover order rather than discarding them; see the overview in <c>07-ideas.xml</c> SEC-SURVEY.</mitigation>
     </risk>
-    <risk id="RK-PROTO-BLOCK" likelihood="medium" impact="high">
+    <risk id="RK-PROTO-BLOCK" likelihood="medium">
       <description>The ISP learns to recognise VLESS itself and every server fails at once.</description>
       <mitigation>Use an engine that supports several transports (Reality, XHTTP and others); with the kill switch off, zapret2 and tg-ws-proxy stay as the fallback.</mitigation>
     </risk>
