@@ -118,7 +118,20 @@ impl CfProxy {
         });
     }
 
-    fn candidates(&self, dc: u16) -> (Vec<String>, bool) {
+    /// True while TLS to the Cloudflare domains has worked at least as often as plain HTTP.
+    pub fn prefers_tls(&self) -> bool {
+        let st = self.state.lock().unwrap();
+        st.tls_wins >= st.plain_wins
+    }
+
+    /// Remember `base` as the domain that works for `dc`.
+    pub fn set_current(&self, dc: u16, base: &str) {
+        self.state.lock().unwrap().current[dc_slot(dc)] = Some(base.to_string());
+    }
+
+    /// Domains to try for `dc`, the last one that worked first, the rest shuffled;
+    /// and whether to start with TLS.
+    pub fn candidates(&self, dc: u16) -> (Vec<String>, bool) {
         let st = self.state.lock().unwrap();
         let mut list = st.domains.clone();
         // Fisher-Yates with OS randomness: spread clients over the domains.

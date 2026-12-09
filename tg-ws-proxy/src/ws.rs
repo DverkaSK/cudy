@@ -30,6 +30,33 @@ pub struct Ws {
     closed: bool,
 }
 
+/// The server answered the upgrade with something other than 101.
+#[derive(Debug)]
+pub struct Refused {
+    pub status: u16,
+    detail: String,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "WS upgrade refused: HTTP {}{}", self.status, self.detail)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+#[cfg(test)]
+impl Refused {
+    pub fn for_test(status: u16) -> Refused {
+        Refused { status, detail: String::new() }
+    }
+}
+
+/// HTTP status of a refused upgrade, if that is what `e` is.
+pub fn refused_status(e: &io::Error) -> Option<u16> {
+    e.get_ref()?.downcast_ref::<Refused>().map(|r| r.status)
+}
+
 #[derive(Clone)]
 pub struct WsWriter(Arc<Mutex<WriteHalf<BoxIo>>>);
 
@@ -72,7 +99,7 @@ pub async fn connect(mut io: BoxIo, host: &str, path: &str, limit: Duration) -> 
             .find_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case("location")))
             .map(|(_, v)| format!(" -> {}", v.trim()))
             .unwrap_or_default();
-        return Err(io::Error::other(format!("WS upgrade refused: HTTP {status}{location}")));
+        return Err(io::Error::other(Refused { status, detail: location }));
     }
 
     let leftover = buf[end..].to_vec();

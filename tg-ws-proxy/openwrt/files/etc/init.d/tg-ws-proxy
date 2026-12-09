@@ -48,6 +48,20 @@ append_cf_domain() {
 	procd_append_param command --cfproxy-domain "$1"
 }
 
+append_worker_domain() {
+	procd_append_param command --cfproxy-worker-domain "$1"
+}
+
+# Secret as clients need it: dd<secret>, or ee<secret><domain hex> with fake TLS.
+link_secret() {
+	local secret="$1" domain="$2"
+	if [ -n "$domain" ]; then
+		echo "ee$secret$(printf '%s' "$domain" | hexdump -v -e '/1 "%02x"')"
+	else
+		echo "dd$secret"
+	fi
+}
+
 nft_down() {
 	nft delete table inet "$NFT_TABLE" 2>/dev/null
 	return 0
@@ -80,12 +94,14 @@ nft_up() {
 start_service() {
 	config_load tg-ws-proxy
 
-	local enabled listen port pool_size cfproxy tcp_fallback transparent transparent_port block_ipv6 verbose secret
+	local enabled listen port pool_size cfproxy h2_media fake_tls_domain tcp_fallback transparent transparent_port block_ipv6 verbose secret
 	config_get_bool enabled main enabled 1
 	config_get listen main listen ""
 	config_get port main port 1443
 	config_get pool_size main pool_size 4
 	config_get_bool cfproxy main cfproxy 1
+	config_get_bool h2_media main h2_media 1
+	config_get fake_tls_domain main fake_tls_domain ""
 	config_get_bool tcp_fallback main tcp_fallback 1
 	config_get_bool transparent main transparent 0
 	config_get transparent_port main transparent_port 1444
@@ -104,7 +120,10 @@ start_service() {
 	procd_set_param command "$PROG" --host "$listen" --port "$port" --pool-size "$pool_size" --link-host "$listen"
 	config_list_foreach main dc_ip append_dc_ip
 	config_list_foreach main cfproxy_domain append_cf_domain
+	config_list_foreach main cfproxy_worker_domain append_worker_domain
 	[ "$cfproxy" = 1 ] || procd_append_param command --no-cfproxy
+	[ "$h2_media" = 1 ] || procd_append_param command --no-h2
+	[ -n "$fake_tls_domain" ] && procd_append_param command --fake-tls-domain "$fake_tls_domain"
 	[ "$tcp_fallback" = 1 ] || procd_append_param command --no-tcp-fallback
 	[ "$transparent" = 1 ] && procd_append_param command --transparent "$listen:$transparent_port"
 	[ "$verbose" = 1 ] && procd_append_param command --verbose
@@ -138,5 +157,6 @@ link() {
 	[ -n "$listen" ] || listen="$(lan_ip)"
 	port="$(uci -q get tg-ws-proxy.main.port)"
 	secret="$(get_secret)" || return 1
-	echo "tg://proxy?server=$listen&port=${port:-1443}&secret=dd$secret"
+	secret="$(link_secret "$secret" "$(uci -q get tg-ws-proxy.main.fake_tls_domain)")"
+	echo "tg://proxy?server=$listen&port=${port:-1443}&secret=$secret"
 }

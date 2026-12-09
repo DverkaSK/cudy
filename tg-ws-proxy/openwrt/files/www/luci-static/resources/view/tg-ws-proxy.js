@@ -89,10 +89,30 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
+		o = s.option(form.Flag, 'h2_media', _('Media over HTTP/2'),
+			_('Photos and videos for DC1, DC3 and DC5 go over HTTP/2 to the Cloudflare domains, many on one connection. Off: WebSocket only.'));
+		o.default = '1';
+		o.rmempty = false;
+		o.depends('cfproxy', '1');
+
+		o = s.option(form.DynamicList, 'cfproxy_domain', _('Own Cloudflare domains'),
+			_('Cloudflare-proxied domains set up as in upstream tg-ws-proxy. Empty: the upstream list, refreshed hourly.'));
+		o.datatype = 'hostname';
+		o.depends('cfproxy', '1');
+
+		o = s.option(form.DynamicList, 'cfproxy_worker_domain', _('Cloudflare Worker'),
+			_('Domain of your own Cloudflare Worker (upstream docs/RU/CfWorker.md). Tried before every other fallback.'));
+		o.datatype = 'hostname';
+
 		o = s.option(form.Flag, 'tcp_fallback', _('Plain TCP fallback'),
 			_('Last resort when no WebSocket works. Helps only where MTProto itself is not blocked.'));
 		o.default = '1';
 		o.rmempty = false;
+
+		o = s.option(form.Value, 'fake_tls_domain', _('Fake TLS domain'),
+			_('Clients connect with an ee link and their traffic looks like TLS to this site. Old dd links stop working: give every device the new link. Not needed inside the LAN.'));
+		o.datatype = 'hostname';
+		o.placeholder = _('off');
 
 		o = s.option(form.Flag, 'transparent', _('Transparent mode'),
 			_('Experimental. LAN devices reach Telegram through the proxy without any proxy settings. IPv4 only.'));

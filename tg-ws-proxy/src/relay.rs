@@ -14,7 +14,10 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 
 use crate::cfproxy::CfProxy;
-use crate::net::tcp_connect;
+use crate::cfworker::{self, CfWorker};
+use crate::faketls::{FakeTls, Outcome};
+use crate::h2media::{self, H2Pool};
+use crate::net::{tcp_connect, BoxIo};
 use crate::obfs::{self, CipherPair, ClientInit, HANDSHAKE_LEN};
 use crate::pool::{Key, Pool};
 use crate::splitter::Splitter;
@@ -49,7 +52,10 @@ pub struct Stats {
     pub active: AtomicU64,
     pub total: AtomicU64,
     pub ws: AtomicU64,
+    pub worker: AtomicU64,
+    pub h2: AtomicU64,
     pub cf: AtomicU64,
+    pub masked: AtomicU64,
     pub tcp: AtomicU64,
     pub passthrough: AtomicU64,
     pub rejected: AtomicU64,
@@ -62,28 +68,38 @@ pub struct Ctx {
     pub pool: Arc<Pool>,
     pub cf: Option<Arc<CfProxy>>,
     pub cf_secure: bool,
+    pub worker: Option<Arc<CfWorker>>,
+    pub h2: Option<Arc<H2Pool>>,
+    pub fake_tls: Option<FakeTls>,
     pub tcp_fallback: bool,
     pub force_test_dc: bool,
     pub stats: Stats,
     tcp_retry_after: Mutex<HashMap<IpAddr, (u32, Instant)>>,
 }
 
+/// Routes and options for [`Ctx::new`].
+pub struct Routes {
+    pub cf: Option<Arc<CfProxy>>,
+    pub cf_secure: bool,
+    pub worker: Option<Arc<CfWorker>>,
+    pub h2: Option<Arc<H2Pool>>,
+    pub fake_tls: Option<FakeTls>,
+    pub tcp_fallback: bool,
+    pub force_test_dc: bool,
+}
+
 impl Ctx {
-    pub fn new(
-        secret: [u8; 16],
-        pool: Arc<Pool>,
-        cf: Option<Arc<CfProxy>>,
-        cf_secure: bool,
-        tcp_fallback: bool,
-        force_test_dc: bool,
-    ) -> Arc<Ctx> {
+    pub fn new(secret: [u8; 16], pool: Arc<Pool>, r: Routes) -> Arc<Ctx> {
         Arc::new(Ctx {
             secret,
             pool,
-            cf,
-            cf_secure,
-            tcp_fallback,
-            force_test_dc,
+            cf: r.cf,
+            cf_secure: r.cf_secure,
+            worker: r.worker,
+            h2: r.h2,
+            fake_tls: r.fake_tls,
+            tcp_fallback: r.tcp_fallback,
+            force_test_dc: r.force_test_dc,
             stats: Stats::default(),
             tcp_retry_after: Mutex::new(HashMap::new()),
         })
@@ -110,11 +126,23 @@ pub async fn handle(client: TcpStream, peer: SocketAddr, mode: Mode, ctx: Arc<Ct
     ctx.stats.active.fetch_sub(1, Ordering::Relaxed);
 }
 
-async fn serve(mut client: TcpStream, peer: SocketAddr, mode: Mode, ctx: &Arc<Ctx>) -> io::Result<()> {
-    let mut header = [0u8; HANDSHAKE_LEN];
-    timeout(HANDSHAKE_TIMEOUT, client.read_exact(&mut header))
-        .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no MTProto header"))??;
+async fn serve(mut tcp: TcpStream, peer: SocketAddr, mode: Mode, ctx: &Arc<Ctx>) -> io::Result<()> {
+    let (client, header): (BoxIo, [u8; HANDSHAKE_LEN]) = match (mode, &ctx.fake_tls) {
+        (Mode::Proxy, Some(ft)) => match ft.accept(tcp, &ctx.secret, &peer.to_string()).await? {
+            Outcome::Client(tls, header) => (tls as BoxIo, header),
+            Outcome::Handled => {
+                ctx.stats.masked.fetch_add(1, Ordering::Relaxed);
+                return Ok(());
+            }
+        },
+        _ => {
+            let mut header = [0u8; HANDSHAKE_LEN];
+            timeout(HANDSHAKE_TIMEOUT, tcp.read_exact(&mut header))
+                .await
+                .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no MTProto header"))??;
+            (Box::new(tcp) as BoxIo, header)
+        }
+    };
 
     let secret = match mode {
         Mode::Proxy => Some(&ctx.secret[..]),
@@ -159,23 +187,51 @@ async fn serve(mut client: TcpStream, peer: SocketAddr, mode: Mode, ctx: &Arc<Ct
     if let Some(ws) = ctx.pool.get(key).await {
         ctx.stats.ws.fetch_add(1, Ordering::Relaxed);
         log::info!("[{peer}] {tag} -> websocket");
-        return bridge_ws(client, init, ws, &tg_header, tg, ctx, &tag, peer).await;
+        return bridge_ws(client, init, ws, &tg_header, tg, ctx, &tag, peer, true).await;
+    }
+
+    // Where a plain TCP connection would go: the Worker and the TCP fallback need it.
+    let dst_ip = match mode {
+        Mode::Transparent(dst) => Some(dst.ip()),
+        Mode::Proxy => dc_ip(dc, test),
+    };
+
+    if let (Some(worker), Some(ip)) = (&ctx.worker, dst_ip) {
+        let pooled = if test { None } else { worker.take(dc, ip) };
+        let got = match pooled {
+            Some(x) => Some(x),
+            None => worker.connect(ip, dc, cfworker::CONNECT_TIMEOUT).await,
+        };
+        if let Some((ws, domain)) = got {
+            ctx.stats.worker.fetch_add(1, Ordering::Relaxed);
+            log::info!("[{peer}] {tag} -> CF worker {domain}");
+            // Upstream sends through the Worker without splitting into packets.
+            return bridge_ws(client, init, ws, &tg_header, tg, ctx, &tag, peer, false).await;
+        }
     }
 
     if let (Some(cf), false) = (&ctx.cf, test) {
+        if let (true, Some(h2)) = (media && ctx.cf_secure, &ctx.h2) {
+            if let Some((lane, host)) = h2.open(dc, &peer.to_string()).await {
+                ctx.stats.h2.fetch_add(1, Ordering::Relaxed);
+                ctx.stats.cf.fetch_add(1, Ordering::Relaxed);
+                log::info!("[{peer}] {tag} -> HTTP/2 {host}");
+                let started = Instant::now();
+                let CipherPair { dec, enc } = init.ciphers;
+                let (reason, up, down) = h2media::bridge(client, init.proto, dec, enc, lane).await;
+                finish(ctx, peer, &tag, reason, up, down, started);
+                return Ok(());
+            }
+        }
         log::info!("[{peer}] {tag} -> trying Cloudflare proxy");
         if let Some(ws) = cf.connect(dc, ctx.cf_secure).await {
             ctx.stats.cf.fetch_add(1, Ordering::Relaxed);
             log::info!("[{peer}] {tag} -> Cloudflare proxy");
-            return bridge_ws(client, init, ws, &tg_header, tg, ctx, &tag, peer).await;
+            return bridge_ws(client, init, ws, &tg_header, tg, ctx, &tag, peer, true).await;
         }
     }
 
-    let tcp_dst = match mode {
-        Mode::Transparent(dst) => Some(dst.ip()),
-        Mode::Proxy => dc_ip(dc, test),
-    };
-    if let (true, Some(ip)) = (ctx.tcp_fallback, tcp_dst) {
+    if let (true, Some(ip)) = (ctx.tcp_fallback, dst_ip) {
         if let Some(up) = tcp_fallback(ip, ctx).await {
             ctx.stats.tcp.fetch_add(1, Ordering::Relaxed);
             log::info!("[{peer}] {tag} -> direct TCP {ip}");
@@ -192,7 +248,7 @@ fn dc_by_ip(ip: IpAddr) -> Option<u16> {
 }
 
 /// Probes get silence, not an error: read for a while, then close.
-async fn drain(mut client: TcpStream) {
+async fn drain(mut client: BoxIo) {
     let mut buf = vec![0u8; 4096];
     let mut total = 0;
     let _ = timeout(HANDSHAKE_TIMEOUT, async {
@@ -230,7 +286,7 @@ async fn tcp_fallback(ip: IpAddr, ctx: &Ctx) -> Option<TcpStream> {
 }
 
 /// Transparent mode, traffic we cannot or need not decode: forward it untouched.
-async fn passthrough(mut client: TcpStream, prefix: &[u8], dst: SocketAddr, ctx: &Ctx) -> io::Result<()> {
+async fn passthrough(mut client: BoxIo, prefix: &[u8], dst: SocketAddr, ctx: &Ctx) -> io::Result<()> {
     ctx.stats.passthrough.fetch_add(1, Ordering::Relaxed);
     let mut up = tcp_connect(dst, HANDSHAKE_TIMEOUT).await?;
     up.write_all(prefix).await?;
@@ -240,7 +296,7 @@ async fn passthrough(mut client: TcpStream, prefix: &[u8], dst: SocketAddr, ctx:
 
 #[allow(clippy::too_many_arguments)]
 async fn bridge_ws(
-    client: TcpStream,
+    client: BoxIo,
     init: ClientInit,
     mut ws: Ws,
     tg_header: &[u8],
@@ -248,6 +304,7 @@ async fn bridge_ws(
     ctx: &Ctx,
     tag: &str,
     peer: SocketAddr,
+    split: bool,
 ) -> io::Result<()> {
     let started = Instant::now();
     let w = ws.writer();
@@ -256,12 +313,15 @@ async fn bridge_ws(
     let proto = init.proto;
     let CipherPair { dec: mut clt_dec, enc: mut clt_enc } = init.ciphers;
     let CipherPair { dec: mut tg_dec, enc: mut tg_enc } = tg;
-    let (mut cr, mut cw) = client.into_split();
+    let (mut cr, mut cw) = tokio::io::split(client);
     let mut up_bytes = 0u64;
     let mut down_bytes = 0u64;
 
     let up = async {
         let mut splitter = Splitter::new(proto);
+        if !split {
+            splitter.disable();
+        }
         let mut buf = vec![0u8; READ_BUF];
         loop {
             let n = cr.read(&mut buf).await?;
@@ -289,6 +349,7 @@ async fn bridge_ws(
             tg_dec.apply_keystream(&mut data);
             clt_enc.apply_keystream(&mut data);
             cw.write_all(&data).await?;
+            cw.flush().await?;
         }
     };
     let reason = tokio::select! {
@@ -302,7 +363,7 @@ async fn bridge_ws(
 
 #[allow(clippy::too_many_arguments)]
 async fn bridge_tcp(
-    client: TcpStream,
+    client: BoxIo,
     init: ClientInit,
     mut up_stream: TcpStream,
     tg_header: &[u8],
@@ -315,7 +376,7 @@ async fn bridge_tcp(
     up_stream.write_all(tg_header).await?;
     let CipherPair { dec: mut clt_dec, enc: mut clt_enc } = init.ciphers;
     let CipherPair { dec: mut tg_dec, enc: mut tg_enc } = tg;
-    let (mut cr, mut cw) = client.into_split();
+    let (mut cr, mut cw) = tokio::io::split(client);
     let (mut tr, mut tw) = up_stream.into_split();
     let mut up_bytes = 0u64;
     let mut down_bytes = 0u64;
@@ -344,6 +405,7 @@ async fn bridge_tcp(
             tg_dec.apply_keystream(&mut buf[..n]);
             clt_enc.apply_keystream(&mut buf[..n]);
             cw.write_all(&buf[..n]).await?;
+            cw.flush().await?;
         }
     };
     let reason = tokio::select! {

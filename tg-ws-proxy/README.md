@@ -9,7 +9,7 @@ Telegram Web does. DPI that breaks plain MTProto connections does not see MTProt
 
 What you get on the router:
 
-- `tg-ws-proxy`: one static binary, about 2 MB, with no Python or other packages needed.
+- `tg-ws-proxy`: one static binary, under 3 MB, with no Python or other packages needed.
 - A procd service. It starts at boot, restarts if it crashes, and listens on the LAN address only.
 - A settings page in LuCI under Services → Telegram proxy, with the status and the link for clients.
 - Transparent mode (experimental). Devices need no proxy setting at all.
@@ -21,11 +21,17 @@ Made for the Cudy WR3000U (MediaTek MT7981B, `aarch64_cortex-a53`). It works the
 
 ## How traffic goes
 
-| Telegram DC | Route |
+| Telegram DC | Route, in the order tried |
 |---|---|
 | 2, 4 | WebSocket straight to Telegram (`kws2/kws4.web.telegram.org` at 149.154.167.220) |
-| 1, 3, 5, 203 | WebSocket through Cloudflare-proxied domains (upstream's list, refreshed hourly) |
+| any, if you set one | your own Cloudflare Worker (`cfproxy_worker_domain`) |
+| 1, 3, 5, 203, media | HTTP/2 to the Cloudflare-proxied domains, many connections on one |
+| 1, 3, 5, 203 | WebSocket through the Cloudflare-proxied domains (upstream's list, refreshed hourly) |
 | any, if the above fail | plain TCP to the DC (helps only where MTProto itself is not blocked) |
+
+Media over HTTP/2 is upstream's default for photos and videos: every packet goes as one HTTP
+request to `kws{N}.<domain>/api`, and all media connections to a domain share one TLS
+connection. If HTTP/2 fails, the same connection goes over WebSocket instead.
 
 For DC2 and DC4 the proxy keeps a few WebSockets open in advance, so a new connection starts
 without a TLS handshake. If the telegram.org name in TLS is filtered, it retries with a
@@ -94,6 +100,9 @@ In LuCI (Services → Telegram proxy) or in `/etc/config/tg-ws-proxy`:
 | `pool_size` | `4` | pre-opened WebSockets per DC |
 | `cfproxy` | `1` | Cloudflare route for DC1, DC3, DC5 |
 | `cfproxy_domain` | upstream list | your own Cloudflare-proxied domains (list) |
+| `h2_media` | `1` | media for DC1, DC3, DC5 over HTTP/2 (needs `cfproxy`) |
+| `cfproxy_worker_domain` | none | your own Cloudflare Worker (list), tried before the other fallbacks |
+| `fake_tls_domain` | empty | fake TLS: clients use an `ee` link, see below |
 | `tcp_fallback` | `1` | plain TCP as the last resort |
 | `dc_ip` | `2:149.154.167.220`, `4:149.154.167.220` | direct WebSocket targets, `DC:IP` (list) |
 | `transparent` | `0` | transparent mode |
@@ -105,6 +114,28 @@ After editing the file: `/etc/init.d/tg-ws-proxy restart`. LuCI applies changes 
 
 If photos and videos do not load, upstream advises keeping only `4:149.154.167.220` in `dc_ip`,
 or clearing it.
+
+## Your own Cloudflare Worker
+
+Upstream describes how to deploy a free Cloudflare Worker that relays to Telegram
+([docs/RU/CfWorker.md](https://github.com/Flowseal/tg-ws-proxy/blob/main/docs/RU/CfWorker.md)).
+Put its domain in `cfproxy_worker_domain` (or `--cfproxy-worker-domain`). The proxy then tries it
+first for every DC, keeps one ready connection for DC1, DC3, DC5 and DC203, and stops using it:
+
+- until 00:00 UTC after HTTP 429, which is how the free plan reports its daily limit;
+- for 60 seconds after a timeout, a network error or HTTP 5xx.
+
+## Fake TLS
+
+With `fake_tls_domain` set (for example `example.com`), clients connect with an `ee` link and their
+traffic looks like TLS to that site. Connections without the secret are passed to the real site, so
+a scanner sees an ordinary web server; plain HTTP gets a redirect to it.
+
+- `dd` links stop working while fake TLS is on. Give every device the new link: the LuCI page and
+  `/etc/init.d/tg-ws-proxy link` show it.
+- Inside the home network there is no DPI between the phone and the router, so this is only useful
+  if the proxy is reachable from outside.
+- At start the proxy looks at the site's first encrypted record and makes its own the same size.
 
 ## Transparent mode
 
@@ -166,13 +197,15 @@ exits. Transparent mode needs Linux.
 
 ## Differences from upstream
 
-Ported: the MTProto proxy with dd secrets (abridged, intermediate, padded transports), the
-WebSocket pool, packet splitting into WebSocket messages, domain fronting, the Cloudflare route
-with the hourly domain list refresh, the TCP fallback, and test DCs.
+Ported: the MTProto proxy with dd and ee (fake TLS) secrets on the abridged, intermediate and
+padded transports, the WebSocket pool, packet splitting into WebSocket messages, domain fronting,
+the Cloudflare route with the hourly domain list refresh, HTTP/2 for media over Cloudflare, the
+Cloudflare Worker route with its pool and limits, the TCP fallback, and test DCs.
 
-Not ported: fake TLS (`ee` secrets), the PROXY protocol, the Cloudflare Worker route and HTTP/2 for
-media over Cloudflare. The first two matter for a proxy open to the internet. The last two can be
-added if the current routes stop working.
+Simplified: HTTP/2 polling replays only the newest packet of a connection (upstream keeps the last 16)
+and has no debug tracing.
+
+Not ported: the PROXY protocol, which is for a proxy behind a load balancer.
 
 Added: transparent mode, the OpenWrt service, the LuCI page and `tg-probe`.
 
@@ -187,9 +220,16 @@ Added: transparent mode, the OpenWrt service, the LuCI page and `tg-probe`.
   - a restart when the LAN comes back up;
   - transparent mode from a LAN client;
   - the port closed from WAN;
-  - the LuCI page loading with its status and link.
-- Not yet tested: the real WR3000U, real Telegram apps in transparent mode, and saving settings
-  from LuCI.
+  - the LuCI page loading with its status and link;
+  - the new options (`h2_media`, `cfproxy_worker_domain`, `fake_tls_domain`) reaching the command
+    line, and `link` printing the `ee` link.
+- HTTP/2 media: Telegram answered on DC1, DC3, DC5 and DC203 media over all three transports.
+- Cloudflare Worker: against a local stand-in Worker, DC1, DC3, DC5 and DC203 answered through it,
+  and after an HTTP 429 the proxy moved on to the Cloudflare domains until midnight UTC.
+- Fake TLS: an `ee` client got answers; a `dd` client got none; a browser-like TLS client got the
+  masking site's own page; plain HTTP got a redirect.
+- Not yet tested: the real WR3000U, a real Cloudflare Worker, real Telegram apps in transparent
+  mode and with fake TLS, and saving settings from LuCI.
 
 ## License
 

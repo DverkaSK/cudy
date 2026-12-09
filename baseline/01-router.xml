@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <spec id="router" version="1" status="agreed" updated="2026-12-09">
   <title>Router hardware and firmware</title>
-  <summary>A Cudy WR3000U v1 is flashed with OpenWrt. Its hardware has plenty of headroom for zapret2 and for a Python proxy. The hardware figures come from a third-party wiki and still need checking against the device and the official OpenWrt page.</summary>
+  <summary>A Cudy WR3000U v1 is flashed with OpenWrt. Its hardware has plenty of headroom for zapret2 and tg-ws-proxy. The hardware figures come from a third-party wiki and still need checking against the device and the official OpenWrt page.</summary>
 
   <facts>
     <fact id="F-SOC" status="reported" sources="S-TID">SoC MediaTek MT7981B: 2× ARM Cortex-A53 at 1.3 GHz, 64-bit (aarch64).</fact>

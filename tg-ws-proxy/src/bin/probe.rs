@@ -3,11 +3,20 @@
 //! for `resPQ` with the same nonce. Exit code 0 means Telegram answered.
 //!
 //!   tg-probe --server 192.168.1.1:1443 --secret dd<hex> --dc 2
+//!   tg-probe --server 192.168.1.1:1443 --secret ee<hex><domain hex> --dc 2   (fake TLS)
 //!   tg-probe --server 149.154.167.51:443 --direct --dc 2   (no proxy: plain Telegram)
 
 #[path = "../obfs.rs"]
 #[allow(dead_code)]
 mod obfs;
+
+#[path = "../net.rs"]
+#[allow(dead_code)]
+mod net;
+
+#[path = "../faketls.rs"]
+#[allow(dead_code)]
+mod faketls;
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
@@ -26,7 +35,7 @@ struct Args {
     /// Proxy (or Telegram) address.
     #[arg(long)]
     server: SocketAddr,
-    /// Proxy secret (32 hex, optional "dd" prefix).
+    /// Proxy secret: 32 hex, dd<32 hex>, or ee<32 hex><domain hex> for fake TLS.
     #[arg(long, required_unless_present = "direct")]
     secret: Option<String>,
     /// Talk to Telegram directly: no proxy secret.
@@ -46,13 +55,24 @@ struct Args {
 const REQ_PQ_MULTI: u32 = 0xbe7e8ef1;
 const RES_PQ: u32 = 0x05162463;
 
-fn secret_bytes(s: &str) -> Result<Vec<u8>, String> {
+/// The 16-byte secret and, for an "ee" secret, the fake TLS domain.
+fn secret_bytes(s: &str) -> Result<(Vec<u8>, Option<String>), String> {
     let s = s.trim();
+    let hex = |h: &str| -> Result<Vec<u8>, String> {
+        if h.len() % 2 != 0 || !h.is_ascii() {
+            return Err("odd or non-ASCII hex".into());
+        }
+        (0..h.len() / 2).map(|i| u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).map_err(|e| e.to_string())).collect()
+    };
+    if s.len() > 34 && s.is_ascii() && s[..2].eq_ignore_ascii_case("ee") {
+        let domain = String::from_utf8(hex(&s[34..])?).map_err(|_| "domain in the ee secret is not text")?;
+        return Ok((hex(&s[2..34])?, Some(domain)));
+    }
     let s = if s.len() == 34 && s[..2].eq_ignore_ascii_case("dd") { &s[2..] } else { s };
     if s.len() != 32 {
         return Err("secret must be 32 hex characters".into());
     }
-    (0..16).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).map_err(|e| e.to_string())).collect()
+    Ok((hex(s)?, None))
 }
 
 fn frame(proto: Proto, payload: &[u8]) -> Vec<u8> {
@@ -93,15 +113,24 @@ async fn run(args: Args) -> Result<Duration, String> {
         "padded" => Proto::Padded,
         p => return Err(format!("unknown proto {p}")),
     };
-    let secret = match (&args.secret, args.direct) {
-        (_, true) => None,
-        (Some(s), false) => Some(secret_bytes(s)?),
+    let (secret, domain) = match (&args.secret, args.direct) {
+        (_, true) => (None, None),
+        (Some(s), false) => {
+            let (b, d) = secret_bytes(s)?;
+            (Some(b), d)
+        }
         (None, false) => return Err("--secret is required".into()),
     };
 
     let started = Instant::now();
-    let mut s = TcpStream::connect(args.server).await.map_err(|e| format!("connect: {e}"))?;
-    let _ = s.set_nodelay(true);
+    let tcp = TcpStream::connect(args.server).await.map_err(|e| format!("connect: {e}"))?;
+    let _ = tcp.set_nodelay(true);
+    let mut s: net::BoxIo = match (&domain, &secret) {
+        (Some(d), Some(sec)) => Box::new(
+            faketls::client_handshake(tcp, sec, d).await.map_err(|e| format!("fake TLS handshake: {e}"))?,
+        ),
+        _ => Box::new(tcp),
+    };
     let (header, mut c) = obfs::make_header(proto, args.dc, secret.as_deref());
 
     let mut nonce = [0u8; 16];
@@ -120,6 +149,7 @@ async fn run(args: Args) -> Result<Duration, String> {
     let mut out = header.to_vec();
     out.extend_from_slice(&data);
     s.write_all(&out).await.map_err(|e| format!("send: {e}"))?;
+    s.flush().await.map_err(|e| format!("send: {e}"))?;
 
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];

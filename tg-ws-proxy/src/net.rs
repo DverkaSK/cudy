@@ -104,6 +104,59 @@ fn fronting_config(real: &str) -> io::Result<Arc<ClientConfig>> {
     Ok(cfg)
 }
 
+/// Normal TLS that offers only HTTP/2 through ALPN.
+fn h2_config() -> Arc<ClientConfig> {
+    static C: OnceLock<Arc<ClientConfig>> = OnceLock::new();
+    C.get_or_init(|| {
+        let mut c = base_builder().with_root_certificates(roots()).with_no_client_auth();
+        c.alpn_protocols = vec![b"h2".to_vec()];
+        Arc::new(c)
+    })
+    .clone()
+}
+
+/// TLS for HTTP/2: fails unless the server picks `h2`.
+pub async fn tls_wrap_h2(
+    tcp: TcpStream,
+    host: &str,
+    limit: Duration,
+) -> io::Result<tokio_rustls::client::TlsStream<TcpStream>> {
+    let name = ServerName::try_from(host.to_string()).map_err(|e| io::Error::other(e.to_string()))?;
+    let tls = timeout(limit, TlsConnector::from(h2_config()).connect(name, tcp))
+        .await
+        .map_err(|_| timed_out("tls handshake"))??;
+    if tls.get_ref().1.alpn_protocol() != Some(&b"h2"[..]) {
+        return Err(io::Error::other(format!("{host} did not negotiate h2")));
+    }
+    Ok(tls)
+}
+
+/// A real TLS 1.3 ClientHello for `host`, as a browser-like client would send it.
+/// Used only to look at the server's first flight; the handshake is never finished.
+pub fn client_hello(host: &str) -> io::Result<Vec<u8>> {
+    // Offer X25519 first, as browsers and Telegram clients do.
+    let mut p = (*provider()).clone();
+    p.kx_groups = vec![
+        rustls::crypto::ring::kx_group::X25519,
+        rustls::crypto::ring::kx_group::SECP256R1,
+        rustls::crypto::ring::kx_group::SECP384R1,
+    ];
+    let mut c = ClientConfig::builder_with_provider(Arc::new(p))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| io::Error::other(e.to_string()))?
+        .with_root_certificates(roots())
+        .with_no_client_auth();
+    c.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    let name = ServerName::try_from(host.to_string()).map_err(|e| io::Error::other(e.to_string()))?;
+    let mut conn =
+        rustls::ClientConnection::new(Arc::new(c), name).map_err(|e| io::Error::other(e.to_string()))?;
+    let mut out = Vec::new();
+    while conn.wants_write() {
+        conn.write_tls(&mut out)?;
+    }
+    Ok(out)
+}
+
 pub fn timed_out(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, format!("{what} timed out"))
 }

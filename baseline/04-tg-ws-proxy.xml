@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="tg-ws-proxy" version="2" status="agreed" updated="2026-12-09">
+<spec id="tg-ws-proxy" version="3" status="agreed" updated="2026-12-09">
   <title>tg-ws-proxy: Telegram through the router</title>
   <summary>tg-ws-proxy is a local MTProto proxy that forwards Telegram traffic through a TLS WebSocket to Telegram's web endpoints instead of raw MTProto. It runs on the router as a static Rust binary (our port in <c>tg-ws-proxy/</c>) under procd. It listens on the LAN address only and is started and stopped from LuCI. Telegram clients at home are pointed at it.</summary>
 
@@ -19,8 +19,12 @@
     <fact id="F-CALLS" status="reported">Telegram routes calls only through SOCKS5 proxies, so calls do not go through an MTProto proxy.</fact>
     <fact id="F-HOTPATH" status="verified" sources="S-T">Per chunk of up to 64 KB: AES-CTR runs in OpenSSL (C), WebSocket masking uses big-integer XOR (C inside the interpreter), and only the asyncio loop and framing run in Python bytecode. Cost is per chunk, not per byte.</fact>
     <fact id="F-PORT-WORKS" status="verified">The Rust port (<c>tg-ws-proxy/</c>, commit d88926f) gets <c>resPQ</c> for <c>req_pq_multi</c> from DC1–5 and DC203, regular and media, over the abridged, intermediate and padded transports, and from test DC2. DC2 and DC4 go over a direct WebSocket to 149.154.167.220; DC1, DC3, DC5 and DC203 go through the Cloudflare domains. Checked with <c>tg-probe</c> on 2026-12-09.</fact>
-    <fact id="F-PORT-SIZE" status="verified">The static <c>aarch64-unknown-linux-musl</c> binary is 2.2 MB. Under qemu, with a warm pool of 16 WebSockets, the process RSS was about 17 MB (the qemu figure includes emulator overhead).</fact>
+    <fact id="F-PORT-SIZE" status="verified">The static <c>aarch64-unknown-linux-musl</c> binary is 2.6 MB with HTTP/2 and fake TLS (2.2 MB at d88926f). Under qemu, with a warm pool of 16 WebSockets, the process RSS was about 17 MB (the qemu figure includes emulator overhead).</fact>
     <fact id="F-PORT-OPENWRT" status="verified">On OpenWrt 25.12.6 (x86_64 container with procd): the install script, the procd service, the UCI secret, the LuCI page and the transparent mode (nft redirect from <c>br-lan</c>, a LAN client in a network namespace) work. The port is not reachable from WAN. The nft table survives <c>fw4 reload</c>.</fact>
+    <fact id="F-PORT-H2" status="verified">With default settings the port carries media connections to DC1, DC3, DC5 and DC203 over HTTP/2 to <c>kws{N}.&lt;cf domain&gt;/api</c> (upstream <c>proxy/cf_h2.py</c>), one HTTP/2 connection per host. <c>tg-probe</c> got <c>resPQ</c> through it for each of these DCs on the abridged, intermediate and padded transports on 2026-12-09. With <c>--no-h2</c>, DC1–5 and DC203, regular and media, still answer over WebSocket.</fact>
+    <fact id="F-PORT-WORKER" status="verified">The Worker route (upstream <c>_CfWorkerPool</c>) opens <c>/apiws?dst=&lt;DC IP&gt;&amp;dc=&lt;N&gt;</c> on the Worker domain, keeps one ready WebSocket per DC without a direct target, and rests a Worker until 00:00 UTC after HTTP 429 and for 60 s after timeouts and 5xx. Checked on 2026-12-09 against a local stand-in Worker that relays to the DC over TCP: DC1, DC3, DC5 and DC203 answered through it, and after a 429 the proxy moved to the Cloudflare domains. Not yet checked against a real Cloudflare Worker.</fact>
+    <fact id="F-PORT-FAKETLS" status="verified">Fake TLS (<c>--fake-tls-domain</c>, upstream <c>proxy/fake_tls.py</c>) works: on 2026-12-09 <c>tg-probe</c> with the <c>ee</c> secret got <c>resPQ</c> from DC2, DC1 media and DC3; a <c>dd</c> client got nothing; a real TLS client was relayed to the masking site and got its answer; plain HTTP got a 301 to the site. The ServerHello mirrors the size of the masking site's first encrypted record (5433 bytes for google.com).</fact>
+    <fact id="F-UPSTREAM-HEAD" status="verified" sources="S-T">On 2026-12-09 the newest upstream commit is still <c>3fc8b9e</c>, the revision the port follows.</fact>
     <fact id="F-PORT-DEVICE" status="assumption">Nothing has been run on the WR3000U itself yet.</fact>
   </facts>
 
@@ -45,15 +49,15 @@
     </decision>
     <decision id="D-RUST" status="accepted">
       <statement>Run our Rust port of tg-ws-proxy (<c>tg-ws-proxy/</c>) instead of the upstream Python code. Keep the upstream protocol and defaults; track upstream changes by hand.</statement>
-      <rationale>Measured and structural reasons, as the constitution (IV) asks. RK-UPGRADE: with Python, every sysupgrade wipes python3 and the pip packages, which means a reinstall after each upgrade, a routine chore that principle III forbids. The port is one static 2.2 MB file (F-PORT-SIZE), with no interpreter or packages; it is kept across sysupgrade through <c>/lib/upgrade/keep.d</c>. Transparent mode (<c>05-telegram-transparent.xml</c>) needs a secretless listener and <c>SO_ORIGINAL_DST</c>, which upstream does not have. F-PORT-WORKS shows the port reaches every DC.</rationale>
+      <rationale>Measured and structural reasons, as the constitution (IV) asks. RK-UPGRADE: with Python, every sysupgrade wipes python3 and the pip packages, which means a reinstall after each upgrade, a routine chore that principle III forbids. The port is one static file of about 2.6 MB (F-PORT-SIZE), with no interpreter or packages; it is kept across sysupgrade through <c>/lib/upgrade/keep.d</c>. Transparent mode (<c>05-telegram-transparent.xml</c>) needs a secretless listener and <c>SO_ORIGINAL_DST</c>, which upstream does not have. F-PORT-WORKS shows the port reaches every DC.</rationale>
       <alternatives>
         <alternative outcome="rejected">
           <option>Keep the upstream Python code (D-PYTHON).</option>
           <reason>Reinstall after every sysupgrade (RK-UPGRADE), and no transparent mode.</reason>
         </alternative>
         <alternative outcome="deferred">
-          <option>Port fake TLS (ee secrets), PROXY protocol, the Cloudflare Worker and HTTP/2 media fallbacks.</option>
-          <reason>Fake TLS and PROXY protocol matter for a proxy exposed to the internet, not for one on the LAN. Port the Worker and HTTP/2 routes if the WebSocket and Cloudflare routes stop working.</reason>
+          <option>Port the PROXY protocol.</option>
+          <reason>It is for a proxy behind a load balancer, which the router is not. Fake TLS, the Cloudflare Worker and HTTP/2 media were ported in <c>specs/001-upstream-parity</c> (F-PORT-H2, F-PORT-WORKER, F-PORT-FAKETLS).</reason>
         </alternative>
       </alternatives>
     </decision>
@@ -62,8 +66,8 @@
       <rationale>This makes the printed link correct (see F-LINKHOST), keeps the proxy off the WAN, and keeps the client setting valid across restarts (see F-DEFAULTS).</rationale>
     </decision>
     <decision id="D-SERVICE" status="accepted">
-      <statement>Run it as a procd service <c>/etc/init.d/tgwsproxy</c> with respawn, and control it from LuCI System → Startup.</statement>
-      <rationale>Gives an on/off control in the web interface without writing a LuCI app. A dedicated LuCI page is a later option, see <c>06-luci-and-upgrades.xml</c>.</rationale>
+      <statement>Run it as a procd service <c>/etc/init.d/tg-ws-proxy</c> with respawn, configured in <c>/etc/config/tg-ws-proxy</c> and controlled from LuCI (Services → Telegram proxy, and System → Startup).</statement>
+      <rationale>Gives on/off control and every setting in the web interface. The page is described in <c>06-luci-and-upgrades.xml</c>.</rationale>
     </decision>
     <decision id="D-CLIENTS" status="accepted">
       <statement>Configure clients with a <c>https://t.me/proxy?server=192.168.1.1&amp;port=1443&amp;secret=dd…</c> link sent to Saved Messages. Each client switches the proxy on or off itself.</statement>
@@ -97,8 +101,8 @@
     <requirement id="R-CONTROL" ears="ubiquitous" priority="should">
       <statement>THE ROUTER SHALL let the owner enable, start and stop the proxy from LuCI without SSH.</statement>
       <acceptance>
-        <criterion><c>tgwsproxy</c> appears in System → Startup with Enable, Start and Stop.</criterion>
-        <criterion>System Log shows <c>Listening on 192.168.1.1:1443</c> and the client link after start.</criterion>
+        <criterion><c>tg-ws-proxy</c> appears in System → Startup with Enable, Start and Stop.</criterion>
+        <criterion>System Log shows <c>listening on 192.168.1.1:1443</c> and the client link after start.</criterion>
       </acceptance>
     </requirement>
   </requirements>
@@ -140,6 +144,7 @@
 
   <tasks>
     <task id="T-PORT" status="done">Write the Rust port, check it against Telegram (F-PORT-WORKS) and on OpenWrt 25.12.6 (F-PORT-OPENWRT).</task>
+    <task id="T-PARITY" status="done" depends="T-PORT">Port HTTP/2 media, the Cloudflare Worker route and fake TLS (<c>specs/001-upstream-parity</c>; F-PORT-H2, F-PORT-WORKER, F-PORT-FAKETLS).</task>
     <task id="T-PY" status="todo" depends="T-PORT">Install the port on the router (SEC-INSTALL).</task>
     <task id="T-SVC" status="todo" depends="T-PY">Create the procd service with a fixed secret, enable and start it from LuCI.</task>
     <task id="T-CLIENT" status="todo" depends="T-SVC">Send the t.me/proxy link to Saved Messages and connect each household device.</task>

@@ -11,6 +11,11 @@ config tg-ws-proxy 'main'
 	option pool_size '4'
 	# Fallback through Cloudflare for DCs without a direct WebSocket (DC1, DC3, DC5).
 	option cfproxy '1'
+	# Media for DC1, DC3, DC5 over HTTP/2 to the Cloudflare domains (needs cfproxy).
+	option h2_media '1'
+	# Fake TLS: clients use an ee link and look like TLS to this site. Empty: off.
+	# dd links stop working while it is on. Not needed inside the LAN.
+	option fake_tls_domain ''
 	# Last resort: plain TCP to the DC (works only where MTProto is not blocked).
 	option tcp_fallback '1'
 	# Transparent mode: LAN devices need no proxy settings. Experimental.
@@ -25,3 +30,5 @@ config tg-ws-proxy 'main'
 	#list dc_ip '4:149.154.167.220'
 	# Own Cloudflare-proxied domains instead of the upstream list.
 	#list cfproxy_domain 'example.com'
+	# Own Cloudflare Worker (upstream docs/RU/CfWorker.md), tried before other fallbacks.
+	#list cfproxy_worker_domain 'worker.example.com'

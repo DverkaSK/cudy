@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="telegram-transparent" version="1" status="draft" updated="2026-12-09">
-  <title>Transparent Telegram mode (proposed)</title>
-  <summary>Telegram clients stay set to a direct connection. At home, the router intercepts their connections to Telegram addresses and hands them to tg-ws-proxy. Away from home, Telegram connects directly. Nothing has to be switched in the app. This needs a patch to tg-ws-proxy and a short experiment first.</summary>
+<spec id="telegram-transparent" version="2" status="implemented" updated="2026-12-09">
+  <title>Transparent Telegram mode</title>
+  <summary>Telegram clients stay set to a direct connection. At home, the router intercepts their connections to Telegram addresses and hands them to tg-ws-proxy. Away from home, Telegram connects directly. Nothing has to be switched in the app. Built into the Rust port (<c>--transparent</c>, UCI option <c>transparent</c>) and off by default until it is checked with real Telegram apps.</summary>
 
   <context>
     <p>Telegram has no setting to use a proxy only on certain networks. Moving the decision to the router makes the proxy invisible to the client: at home the router is on the path, away from home it is not.</p>
@@ -13,11 +13,12 @@
     <fact id="F-DIRECT-HEADER" status="verified" sources="S-Z">Direct Telegram connections also start with the 64-byte obfuscation header. zapret2 detects <c>mtproto_initial</c> on direct traffic using the key and IV carried in the header, so a secretless proxy can remove the obfuscation the same way.</fact>
     <fact id="F-ORIGDST" status="reported">For connections redirected with nftables <c>redirect</c>, Linux keeps the original destination. It can be read with <c>getsockopt(SOL_IP, SO_ORIGINAL_DST=80)</c>.</fact>
     <fact id="F-CIDR" status="reported" sources="S-CIDR">Telegram publishes its address ranges at <c>core.telegram.org/resources/cidr.txt</c>.</fact>
+    <fact id="F-PORT-TRANSPARENT" status="verified">The Rust port has a secretless listener that reads <c>SO_ORIGINAL_DST</c>, takes the DC from the header or, failing that, from the destination address, and passes anything it cannot decode to the original address unchanged. The init script adds the redirect in its own nft table <c>inet tgws</c> and can block Telegram over IPv6 for LAN clients. Checked with <c>tg-probe</c> from a LAN client in an OpenWrt 25.12.6 container (<c>04-tg-ws-proxy.xml</c> F-PORT-OPENWRT), not yet with Telegram apps.</fact>
     <fact id="F-NO-LOOP" status="assumption">The proxy's own outgoing connections come from the router through the output chain, not prerouting. A redirect rule in prerouting for LAN traffic therefore cannot catch them, so there is no loop.</fact>
   </facts>
 
   <decisions>
-    <decision id="D-TRANSPARENT" status="proposed">
+    <decision id="D-TRANSPARENT" status="accepted">
       <statement>Add a transparent listener to tg-ws-proxy and redirect LAN connections to Telegram ranges into it with nftables.</statement>
       <rationale>It is the only option that gives "proxy at home, direct away" without touching the client. The change is small, estimated at about 100 lines, because WebSocket transport, re-encryption and fallbacks already exist.</rationale>
       <alternatives>
@@ -89,9 +90,10 @@
   </questions>
 
   <tasks>
-    <task id="T-CAPTURE" status="todo">After OpenWrt is installed, capture direct Telegram connections from a phone and decode the headers (Q-DC-FIELD).</task>
-    <task id="T-PATCH" status="todo" depends="T-CAPTURE">Write the tg-ws-proxy patch, choosing the DC source from the capture results.</task>
-    <task id="T-NFT" status="todo" depends="T-PATCH">Add the nftables redirect rule, IPv4 and IPv6 (or disable IPv6 on the LAN).</task>
+    <task id="T-CAPTURE" status="todo">After OpenWrt is installed, capture direct Telegram connections from a phone and decode the headers (Q-DC-FIELD). The port already handles both answers: it falls back to the destination address when the header has no DC.</task>
+    <task id="T-PATCH" status="done">Write the transparent listener, in the Rust port rather than as an upstream patch (F-PORT-TRANSPARENT).</task>
+    <task id="T-NFT" status="done" depends="T-PATCH">Add the nftables redirect rule for IPv4 and an option to block Telegram over IPv6 for LAN clients (UCI <c>block_ipv6</c>).</task>
+    <task id="T-APPS" status="todo" depends="T-NFT">On the router, turn transparent mode on and use Telegram on Android, iOS and Desktop with no proxy set; then decide whether it becomes the default.</task>
     <task id="T-PR" status="todo" depends="T-NFT">Open a pull request upstream.</task>
   </tasks>
 

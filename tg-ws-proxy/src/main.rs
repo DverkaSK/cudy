@@ -2,6 +2,9 @@
 //! (the transport of Telegram Web), so it survives DPI that breaks plain MTProto.
 
 mod cfproxy;
+mod cfworker;
+mod faketls;
+mod h2media;
 mod net;
 mod obfs;
 mod pool;
@@ -19,7 +22,7 @@ use std::time::Duration;
 use clap::Parser;
 use tokio::net::{TcpListener, TcpStream};
 
-use relay::{human, Ctx, Mode};
+use relay::{human, Ctx, Mode, Routes};
 
 #[derive(Parser, Debug)]
 #[command(version, about = "MTProto proxy that carries Telegram over WebSocket. Made for OpenWrt routers.")]
@@ -52,9 +55,24 @@ struct Args {
     #[arg(long = "cfproxy-domain", value_name = "DOMAIN")]
     cfproxy_domain: Vec<String>,
 
-    /// Reach the Cloudflare domains over port 80 instead of 443.
+    /// Own Cloudflare Worker domain, tried before every other fallback. Repeatable.
+    /// See upstream docs/RU/CfWorker.md for the Worker itself.
+    #[arg(long = "cfproxy-worker-domain", value_name = "DOMAIN")]
+    cfproxy_worker_domain: Vec<String>,
+
+    /// Do not carry media over HTTP/2 to the Cloudflare domains (WebSocket only).
+    #[arg(long)]
+    no_h2: bool,
+
+    /// Reach the Cloudflare domains and Workers over port 80 instead of 443.
     #[arg(long)]
     no_secure: bool,
+
+    /// Fake TLS: clients use an "ee" link and their traffic looks like TLS to this
+    /// domain. Connections without the secret are passed to the real site.
+    /// Plain "dd" clients are refused while this is on.
+    #[arg(long, value_name = "DOMAIN")]
+    fake_tls_domain: Option<String>,
 
     /// Do not fall back to a plain TCP connection to the DC.
     #[arg(long)]
@@ -110,7 +128,14 @@ fn parse_secret(s: Option<&str>) -> Result<([u8; 16], bool), String> {
         return Ok((b, true));
     };
     let s = s.trim();
-    let s = if s.len() == 34 && s[..2].eq_ignore_ascii_case("dd") { &s[2..] } else { s };
+    // Accept the secret as it appears in links: dd<32 hex> or ee<32 hex><domain hex>.
+    let s = if s.len() == 34 && s[..2].eq_ignore_ascii_case("dd") {
+        &s[2..]
+    } else if s.len() > 34 && s.is_ascii() && s[..2].eq_ignore_ascii_case("ee") {
+        &s[2..34]
+    } else {
+        s
+    };
     if s.len() != 32 {
         return Err("secret must be 32 hex characters".into());
     }
@@ -243,7 +268,50 @@ async fn run(args: Args, secret: [u8; 16], generated: bool, targets: HashMap<u16
         cf.spawn_refresh();
         Some(cf)
     };
-    let ctx = Ctx::new(secret, pool.clone(), cf, !args.no_secure, !args.no_tcp_fallback, args.force_test_dc);
+    // As upstream: HTTP/2 needs the Cloudflare route, TLS, and real (not test) DCs.
+    let h2 = match (&cf, args.no_h2 || args.no_secure || args.force_test_dc) {
+        (Some(cf), false) => Some(h2media::H2Pool::new(cf.clone())),
+        _ => None,
+    };
+    let worker_domains: Vec<String> = args
+        .cfproxy_worker_domain
+        .iter()
+        .flat_map(|s| s.split([',', ' ', ';']).map(str::trim).map(str::to_string))
+        .filter(|s| !s.is_empty())
+        .collect();
+    let worker = (!worker_domains.is_empty())
+        .then(|| cfworker::CfWorker::new(worker_domains, !args.no_secure, args.pool_size > 0));
+
+    // Measure the masking site before listening, so a domain that points back at
+    // this proxy fails fast instead of answering itself.
+    let fake_tls = match args.fake_tls_domain.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        None => None,
+        Some(domain) => {
+            let len = match faketls::probe_appdata_len(domain).await {
+                Ok(n) => {
+                    log::info!("fake TLS profile of {domain}: first encrypted record {n} bytes");
+                    Some(n)
+                }
+                Err(e) => {
+                    log::warn!("fake TLS profile of {domain} unavailable ({e}); using random record sizes");
+                    None
+                }
+            };
+            Some(faketls::FakeTls::new(domain.to_string(), len))
+        }
+    };
+    let ee = fake_tls.as_ref().map(|f| faketls::ee_secret(&secret, &f.domain));
+
+    let routes = Routes {
+        cf: cf.clone(),
+        cf_secure: !args.no_secure,
+        worker: worker.clone(),
+        h2: h2.clone(),
+        fake_tls,
+        tcp_fallback: !args.no_tcp_fallback,
+        force_test_dc: args.force_test_dc,
+    };
+    let ctx = Ctx::new(secret, pool.clone(), routes);
 
     let addr = SocketAddr::new(args.host, args.port);
     let listener = match TcpListener::bind(addr).await {
@@ -262,10 +330,27 @@ async fn run(args: Args, secret: [u8; 16], generated: bool, targets: HashMap<u16
     if generated {
         log::warn!("no --secret given, using a random one: it changes on every start");
     }
-    log::info!("secret: dd{}", hex(&secret));
-    log::info!("link: tg://proxy?server={link_host}&port={}&secret=dd{}", args.port, hex(&secret));
+    if let Some(w) = &worker {
+        log::info!("CF worker: {}", w.domains().join(", "));
+    }
+    if h2.is_some() {
+        log::info!("media over HTTP/2 to the Cloudflare domains: on");
+    }
+    let link_secret = ee.unwrap_or_else(|| format!("dd{}", hex(&secret)));
+    log::info!("secret: {link_secret}");
+    log::info!("link: tg://proxy?server={link_host}&port={}&secret={link_secret}", args.port);
 
     pool.warmup(args.force_test_dc);
+    if let Some(w) = &worker {
+        let without_ws: Vec<(u16, IpAddr)> = relay::DC_IPS
+            .iter()
+            .filter(|(dc, _)| !targets.contains_key(dc))
+            .map(|(dc, ip)| (*dc, IpAddr::V4(*ip)))
+            .collect();
+        if !args.force_test_dc {
+            w.warmup(&without_ws);
+        }
+    }
     tokio::spawn(accept_loop(listener, false, ctx.clone()));
 
     if let Some(taddr) = args.transparent {
@@ -289,14 +374,17 @@ async fn run(args: Args, secret: [u8; 16], generated: bool, targets: HashMap<u16
                 tokio::time::sleep(every).await;
                 let s = &ctx.stats;
                 log::info!(
-                    "stats: active {} total {} (ws {}, cf {}, tcp {}, passthrough {}, rejected {}) up {} down {}",
+                    "stats: active {} total {} (ws {}, worker {}, cf {} of which h2 {}, tcp {}, passthrough {}, rejected {}, masked {}) up {} down {}",
                     s.active.load(Ordering::Relaxed),
                     s.total.load(Ordering::Relaxed),
                     s.ws.load(Ordering::Relaxed),
+                    s.worker.load(Ordering::Relaxed),
                     s.cf.load(Ordering::Relaxed),
+                    s.h2.load(Ordering::Relaxed),
                     s.tcp.load(Ordering::Relaxed),
                     s.passthrough.load(Ordering::Relaxed),
                     s.rejected.load(Ordering::Relaxed),
+                    s.masked.load(Ordering::Relaxed),
                     human(s.up.load(Ordering::Relaxed)),
                     human(s.down.load(Ordering::Relaxed)),
                 );
@@ -335,6 +423,8 @@ mod tests {
         assert_eq!(s[0], 0x00);
         assert_eq!(s[15], 0xff);
         assert!(parse_secret(Some("xyz")).is_err());
+        let (s, _) = parse_secret(Some("ee00112233445566778899aabbccddeeff6578616d706c652e636f6d")).unwrap();
+        assert_eq!(s[15], 0xff);
         assert!(parse_secret(None).unwrap().1);
     }
 

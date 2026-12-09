@@ -27,6 +27,11 @@ impl Splitter {
         Splitter { proto, cipher: Vec::new(), plain: Vec::new(), disabled: false }
     }
 
+    /// Send data as it comes, one WebSocket message per read.
+    pub fn disable(&mut self) {
+        self.disabled = true;
+    }
+
     /// Feed re-encrypted bytes and their plaintext; returns complete packets.
     pub fn split(&mut self, cipher: &[u8], plain: &[u8]) -> Vec<Vec<u8>> {
         debug_assert_eq!(cipher.len(), plain.len());
