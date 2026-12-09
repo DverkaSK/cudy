@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="telegram-transparent" version="3" status="agreed" updated="2026-12-09">
+<spec id="telegram-transparent" version="4" status="agreed" updated="2026-12-09">
   <title>Transparent Telegram mode</title>
-  <summary>Telegram clients stay set to a direct connection. At home, the router intercepts their connections to Telegram addresses and hands them to tg-ws-proxy. Away from home, Telegram connects directly. Nothing has to be switched in the app. Built into the Rust port (<c>--transparent</c>, UCI option <c>transparent</c>) and off by default until it is checked with real Telegram apps.</summary>
+  <summary>Telegram clients stay set to a direct connection. At home, the router intercepts their connections to Telegram addresses and hands them to tg-ws-proxy. Away from home, Telegram connects directly. Nothing has to be switched in the app. tg-ws-proxy-rs has it built in (TPROXY, LuCI option "Transparent Telegram mode"), which is what will run (<c>04-tg-ws-proxy.xml</c> D-RS); our port has its own version (redirect and <c>SO_ORIGINAL_DST</c>). Off by default until it is checked with real Telegram apps.</summary>
 
   <context>
     <p>Telegram has no setting to use a proxy only on certain networks. Moving the decision to the router makes the proxy invisible to the client: at home the router is on the path, away from home it is not.</p>
@@ -32,8 +32,8 @@
         </alternative>
       </alternatives>
     </decision>
-    <decision id="D-UPSTREAM" status="proposed">
-      <statement>Offer the patch upstream as a pull request instead of keeping a fork.</statement>
+    <decision id="D-UPSTREAM" status="superseded">
+      <statement>Offer the patch upstream as a pull request instead of keeping a fork. Superseded: tg-ws-proxy-rs already has transparent mode (<c>04-tg-ws-proxy.xml</c> D-RS).</statement>
       <rationale>The feature is useful to any router user, and an upstream merge removes the maintenance burden.</rationale>
     </decision>
   </decisions>
@@ -93,8 +93,8 @@
     <task id="T-CAPTURE" status="todo">After OpenWrt is installed, capture direct Telegram connections from a phone and decode the headers (Q-DC-FIELD). The port already handles both answers: it falls back to the destination address when the header has no DC.</task>
     <task id="T-PATCH" status="done">Write the transparent listener, in the Rust port rather than as an upstream patch (F-PORT-TRANSPARENT).</task>
     <task id="T-NFT" status="done" depends="T-PATCH">Add the nftables redirect rule for IPv4 and an option to block Telegram over IPv6 for LAN clients (UCI <c>block_ipv6</c>).</task>
-    <task id="T-APPS" status="todo" depends="T-NFT">On the router, turn transparent mode on and use Telegram on Android, iOS and Desktop with no proxy set; then decide whether it becomes the default.</task>
-    <task id="T-PR" status="todo" depends="T-NFT">Open a pull request upstream.</task>
+    <task id="T-APPS" status="todo" depends="T-NFT">On the router, as part of <c>04-tg-ws-proxy.xml</c> T-RS-DEVICE, turn transparent mode on in tg-ws-proxy-rs and use Telegram on Android, iOS and Desktop with no proxy set; then decide whether it becomes the default.</task>
+    <task id="T-PR" status="done" depends="T-NFT">Not needed: tg-ws-proxy-rs already has transparent mode (D-UPSTREAM). The IPv6 block, if needed, goes there (<c>04-tg-ws-proxy.xml</c> T-RS-IPV6).</task>
   </tasks>
 
   <related>

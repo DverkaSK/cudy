@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="tg-ws-proxy" version="4" status="agreed" updated="2026-12-09">
+<spec id="tg-ws-proxy" version="5" status="agreed" updated="2026-12-09">
   <title>tg-ws-proxy: Telegram through the router</title>
-  <summary>tg-ws-proxy is a local MTProto proxy that forwards Telegram traffic through a TLS WebSocket to Telegram's web endpoints instead of raw MTProto. It runs on the router as a static Rust binary (our port in <c>tg-ws-proxy/</c>) under procd. It listens on the LAN address only and is started and stopped from LuCI. Telegram clients at home are pointed at it.</summary>
+  <summary>tg-ws-proxy is a local MTProto proxy that forwards Telegram traffic through a TLS WebSocket to Telegram's web endpoints instead of raw MTProto. It runs on the router as a static Rust binary under procd: the community port <c>valnesfjord/tg-ws-proxy-rs</c> with its LuCI package (D-RS), plus the additions we send it as pull requests. Our own port in <c>tg-ws-proxy/</c> is kept as the reference those additions come from and as the yardstick on the router. It listens on the LAN address only and is started and stopped from LuCI. Telegram clients at home are pointed at it.</summary>
 
   <facts>
     <fact id="F-WHAT" status="verified" sources="S-T">tg-ws-proxy accepts MTProto proxy clients (server, port, secret) and connects to Telegram over a TLS WebSocket at <c>kws{N}.web.telegram.org</c> (<c>kws{N}-1</c> for media) (<c>proxy/utils.py</c> ws_domains). If WebSocket is unavailable it falls back to a Cloudflare route (CfProxy) or a direct TCP connection.</fact>
@@ -25,6 +25,9 @@
     <fact id="F-PORT-WORKER" status="verified">The Worker route (upstream <c>_CfWorkerPool</c>) opens <c>/apiws?dst=&lt;DC IP&gt;&amp;dc=&lt;N&gt;</c> on the Worker domain, keeps one ready WebSocket per DC without a direct target, and rests a Worker until 00:00 UTC after HTTP 429 and for 60 s after timeouts and 5xx. Checked on 2026-12-09 against a local stand-in Worker that relays to the DC over TCP: DC1, DC3, DC5 and DC203 answered through it, and after a 429 the proxy moved to the Cloudflare domains. Not yet checked against a real Cloudflare Worker.</fact>
     <fact id="F-PORT-FAKETLS" status="verified">Fake TLS (<c>--fake-tls-domain</c>, upstream <c>proxy/fake_tls.py</c>) works: on 2026-12-09 <c>tg-probe</c> with the <c>ee</c> secret got <c>resPQ</c> from DC2, DC1 media and DC3; a <c>dd</c> client got nothing; a real TLS client was relayed to the masking site and got its answer; plain HTTP got a 301 to the site. The ServerHello mirrors the size of the masking site's first encrypted record (5433 bytes for google.com).</fact>
     <fact id="F-UPSTREAM-HEAD" status="verified" sources="S-T">On 2026-12-09 the newest upstream commit is still <c>3fc8b9e</c>, the revision the port follows.</fact>
+    <fact id="F-RS" status="verified" sources="S-RS"><c>valnesfjord/tg-ws-proxy-rs</c> v2.8.2 (MIT, about 22,000 lines of Rust, 410 commits, several contributors, weekly releases, a LuCI <c>.apk</c> for 25.12 and an aarch64 musl binary of 2.6 MB packed) was compared with our port on 2026-12-09: its release binary got <c>resPQ</c> from all 12 DC and media targets with our <c>tg-probe</c>, as ours did; RSS after the probes was 5.6–6.4 MB against 6.6 MB for ours. With <c>--default-domains</c> it carried DC1, DC3, DC5 and DC203 through the Cloudflare domains and media over HTTP/2. The test traffic probably left through the development machine's own VPN, so direct-route results say nothing about the ISP.</fact>
+    <fact id="F-RS-MORE" status="verified" sources="S-RS">Beyond our port it has a TPROXY transparent mode with LuCI settings, a SOCKS5 input and an outbound proxy (useful with <c>08-vpn.xml</c>), an upstream MTProto proxy fallback, domain fronting, Cloudflare IP pinning and balancing, per-user secrets, per-traffic-class route order, the community Cloudflare domain list from Flowseal, Worker quotas from <c>Retry-After</c>, an installer with checksums, Entware, Docker and Android builds.</fact>
+    <fact id="F-RS-GAPS" status="verified" sources="S-RS">Read in its code on 2026-12-09: (1) the installer puts <c>/usr/bin/tg-ws-proxy-rs</c> outside any package and only the config is a conffile, so a sysupgrade drops the binary; (2) without <c>--default-domains</c> (UCI <c>default_domains '0'</c> by default) DC1, DC3, DC5, DC203 and media fall back to direct TCP, the route DPI cuts; (3) its inbound fake TLS checks only the HMAC: no ±120 s time window, no replay cache, and a real TLS client is cut off instead of being relayed to the masking site; (4) it listens on <c>0.0.0.0</c> by default. No option to block Telegram over IPv6 for LAN clients was found in its init script (not checked whether TPROXY needs one).</fact>
     <fact id="F-PORT-DEVICE" status="assumption">Nothing has been run on the WR3000U itself yet.</fact>
   </facts>
 
@@ -47,7 +50,7 @@
         </alternative>
       </alternatives>
     </decision>
-    <decision id="D-RUST" status="accepted">
+    <decision id="D-RUST" status="superseded">
       <statement>Run our Rust port of tg-ws-proxy (<c>tg-ws-proxy/</c>) instead of the upstream Python code. Keep the upstream protocol and defaults; track upstream changes by hand.</statement>
       <rationale>Measured and structural reasons, as the constitution (IV) asks. RK-UPGRADE: with Python, every sysupgrade wipes python3 and the pip packages, which means a reinstall after each upgrade, a routine chore that principle III forbids. The port is one static file of about 2.6 MB (F-PORT-SIZE), with no interpreter or packages; it is kept across sysupgrade through <c>/lib/upgrade/keep.d</c>. Transparent mode (<c>05-telegram-transparent.xml</c>) needs a secretless listener and <c>SO_ORIGINAL_DST</c>, which upstream does not have. F-PORT-WORKS shows the port reaches every DC.</rationale>
       <alternatives>
@@ -58,6 +61,20 @@
         <alternative outcome="deferred">
           <option>Port the PROXY protocol.</option>
           <reason>It is for a proxy behind a load balancer, which the router is not. Fake TLS, the Cloudflare Worker and HTTP/2 media were ported in <c>specs/001-upstream-parity</c> (F-PORT-H2, F-PORT-WORKER, F-PORT-FAKETLS).</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-RS" status="accepted" sources="S-RS">
+      <statement>Run <c>valnesfjord/tg-ws-proxy-rs</c> instead of our port, with UCI <c>default_domains '1'</c> and the listener on the LAN address. Close its gaps (F-RS-GAPS) by pull requests to it, in this order: keeping the binary across sysupgrade, then the IPv6 block if the router shows it is needed, then the fake TLS time window, replay cache and masking. Until a fix is merged, carry it in this repo. Switch only after the device checks (T-RS-DEVICE) show it is at least as good as our port.</statement>
+      <rationale>Constitution IV: a private port needs a measured reason, and a maintained Rust port with a LuCI package now exists and does more (F-RS, F-RS-MORE). Our reasons for D-RUST (no Python to reinstall, transparent mode) hold for it too, except the sysupgrade gap, which is one small fix.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>Keep our own port (D-RUST).</option>
+          <reason>Duplicates a more complete, maintained project; every upstream change would have to be ported twice.</reason>
+        </alternative>
+        <alternative outcome="fallback">
+          <option>Our port in <c>tg-ws-proxy/</c>.</option>
+          <reason>Kept working until T-RS-DEVICE passes, and as the source of the pull requests.</reason>
         </alternative>
       </alternatives>
     </decision>
@@ -145,7 +162,12 @@
   <tasks>
     <task id="T-PORT" status="done">Write the Rust port, check it against Telegram (F-PORT-WORKS) and on OpenWrt 25.12.6 (F-PORT-OPENWRT).</task>
     <task id="T-PARITY" status="in-progress" depends="T-PORT">Port HTTP/2 media, the Cloudflare Worker route and fake TLS (<c>specs/001-upstream-parity</c>; F-PORT-H2, F-PORT-WORKER, F-PORT-FAKETLS). Code is written and checked on a development machine and in an OpenWrt container; still to pass the spec's acceptance criteria on the WR3000U, and the Worker route against a real Worker.</task>
-    <task id="T-PY" status="todo" depends="T-PORT">Install the port on the router (SEC-INSTALL).</task>
+    <task id="T-RS-COMPARE" status="done">Compare <c>valnesfjord/tg-ws-proxy-rs</c> with our port by code and with <c>tg-probe</c> against Telegram (F-RS, F-RS-MORE, F-RS-GAPS).</task>
+    <task id="T-RS-KEEP" status="todo" depends="T-RS-COMPARE">Prepare a pull request that keeps the binary across sysupgrade (a <c>/lib/upgrade/keep.d</c> entry or a binary package); show it to the owner before it is sent from their account.</task>
+    <task id="T-RS-DEVICE" status="todo" depends="T-RS-KEEP">On the WR3000U run both proxies on separate ports and check each: every DC and media with <c>tg-probe</c> through the real ISP, Telegram apps on a phone and a PC (messages, photos, a large video), CPU and memory under load, and transparent mode. Switch to tg-ws-proxy-rs only if it does no worse than our port; record the numbers.</task>
+    <task id="T-RS-IPV6" status="todo" depends="T-RS-DEVICE">On the router, check whether Telegram over IPv6 escapes its transparent mode; if it does, send the block option as a pull request.</task>
+    <task id="T-RS-FAKETLS" status="todo" depends="T-RS-KEEP">Optional, since the proxy is LAN-only: offer the fake TLS time window, replay cache and masking from our port as a pull request.</task>
+    <task id="T-PY" status="todo" depends="T-RS-DEVICE">Install the chosen proxy on the router (SEC-INSTALL).</task>
     <task id="T-SVC" status="todo" depends="T-PY">Create the procd service with a fixed secret, enable and start it from LuCI.</task>
     <task id="T-CLIENT" status="todo" depends="T-SVC">Send the t.me/proxy link to Saved Messages and connect each household device.</task>
     <task id="T-MEASURE" status="todo" depends="T-CLIENT">Watch router CPU (<c>top</c>) while downloading a large video in Telegram through the proxy.</task>
@@ -158,5 +180,6 @@
 
   <sources>
     <source id="S-T" href="https://github.com/Flowseal/tg-ws-proxy" revision="3fc8b9e (2026-11-23)">Flowseal/tg-ws-proxy: source code, Dockerfile, docs/README.md</source>
+    <source id="S-RS" href="https://github.com/valnesfjord/tg-ws-proxy-rs" revision="v2.8.2 (02a8296, 2026-12-06)">valnesfjord/tg-ws-proxy-rs: source code, docs, OpenWrt LuCI package and installer, release binaries</source>
   </sources>
 </spec>

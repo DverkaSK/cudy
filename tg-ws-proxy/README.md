@@ -1,5 +1,7 @@
 # tg-ws-proxy for OpenWrt
 
+> **Superseded.** The router will run [valnesfjord/tg-ws-proxy-rs](https://github.com/valnesfjord/tg-ws-proxy-rs), a maintained Rust port that does more. This port stays as the yardstick for the comparison on the router and as the source of pull requests to it (fake TLS hardening, keeping the binary across sysupgrade). See `baseline/04-tg-ws-proxy.xml` D-RS.
+
 Telegram for every device at home, set up once on the router.
 
 This is a Rust port of [Flowseal/tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy),

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Code complete, awaiting acceptance on the router (checked on a development machine and in an OpenWrt 25.12 x86-64 container only; the constitution counts router work as done only on the real device)
+**Status**: Superseded as the router's proxy by valnesfjord/tg-ws-proxy-rs (`baseline/04-tg-ws-proxy.xml#D-RS`); this port stays as the yardstick for the device comparison (T-RS-DEVICE) and the source of pull requests. Code complete, awaiting acceptance on the router (checked on a development machine and in an OpenWrt 25.12 x86-64 container only; the constitution counts router work as done only on the real device)
 
 **Input**: User description: "Continue the tg-ws-proxy port by the specs: Cloudflare Worker and HTTP/2 media
 routes, fake TLS (ee secrets), and everything else needed for the proxy to work in full. Bring the baseline in

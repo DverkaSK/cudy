@@ -45,7 +45,7 @@
       </alternatives>
     </decision>
     <decision id="D-TGWS" status="accepted" sources="S-TGWS">
-      <statement>Use tg-ws-proxy on the router for Telegram.</statement>
+      <statement>Use tg-ws-proxy on the router for Telegram, as the community Rust port tg-ws-proxy-rs (<c>04-tg-ws-proxy.xml</c> D-RS).</statement>
       <rationale>Telegram's MTProto connections start with a 64-byte header that DPI can recognise. The encryption key travels in that same header, so detection is cheap. tg-ws-proxy carries MTProto inside a TLS WebSocket to <c>kws{N}.web.telegram.org</c>, which looks like Telegram Web. It can also fall back to Cloudflare. It changes the transport rather than trying to fool the DPI.</rationale>
       <alternatives>
         <alternative outcome="deferred">
