@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="overview" version="1" status="agreed" updated="2026-12-08">
+<spec id="overview" version="2" status="agreed" updated="2026-12-09">
   <title>Home router: overview</title>
-  <summary>A Cudy WR3000U running OpenWrt gives every device on the home network access to services that Russian ISPs block or throttle. zapret2 handles DPI-based blocking. tg-ws-proxy handles Telegram. Once set up, it should not need routine manual maintenance.</summary>
+  <summary>A Cudy WR3000U running OpenWrt gives every device on the home network access to services that Russian ISPs block or throttle. zapret2 handles DPI-based blocking. tg-ws-proxy handles Telegram. Foreign traffic goes through a VPN from the owner's VLESS subscription, which covers geoblocks and IP-level blocks. Once set up, it should not need routine manual maintenance.</summary>
 
   <scope>
     <in>DPI bypass for HTTP, HTTPS and QUIC traffic of home devices, done on the router by zapret2.</in>
     <in>Telegram access through tg-ws-proxy running on the router.</in>
     <in>Control through the OpenWrt web interface (LuCI) wherever possible.</in>
-    <out>Services that refuse Russian IP addresses themselves (geoblocks: Adobe, JetBrains, ChatGPT, Spotify and so on). They need a foreign IP address, which means a VPN or proxy server outside the country. That is not part of this setup.</out>
-    <out>Destinations blocked by IP address. zapret2 cannot bypass IP blocks. tg-ws-proxy covers Telegram only.</out>
+    <in>Foreign traffic through a VPN (VLESS subscription) with automatic server choice, failover and an optional kill switch. This covers geoblocks (Adobe, JetBrains, ChatGPT, Spotify and so on) and IP-level blocks, which zapret2 cannot bypass. See <c>08-vpn.xml</c>.</in>
+    <out>Choosing or paying for a VPN provider, and running a VPN server of our own.</out>
   </scope>
 
   <context>
@@ -53,6 +53,10 @@
           <reason>Not tested. It only helps when Telegram is blocked by DPI and not by IP. Kept as an experiment, see the zapret2 spec.</reason>
         </alternative>
       </alternatives>
+    </decision>
+    <decision id="D-VPN" status="accepted">
+      <statement>Send all foreign traffic through a VPN from the owner's VLESS subscription; Russian traffic goes directly. Details in <c>08-vpn.xml</c>.</statement>
+      <rationale>Until 2026-12-09 there was no server abroad, so geoblocks and IP-level blocks were out of scope. The owner now has a subscription, and a foreign address is the only fix for both.</rationale>
     </decision>
     <decision id="D-LOWMAINT" status="accepted">
       <statement>No routine manual chores. Manual action only when something visibly breaks.</statement>
@@ -117,6 +121,7 @@
     <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
     <ref spec="telegram-transparent" file="05-telegram-transparent.xml"/>
     <ref spec="luci-and-upgrades" file="06-luci-and-upgrades.xml"/>
+    <ref spec="vpn" file="08-vpn.xml"/>
   </related>
 
   <sources>

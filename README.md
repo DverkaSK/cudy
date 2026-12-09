@@ -20,6 +20,7 @@ decided before the setup, and it is where the setup work will be planned.
   - `05-telegram-transparent.xml`: proposed mode where Telegram needs no proxy setting
   - `06-luci-and-upgrades.xml`: web interface and firmware upgrades
   - `07-ideas.xml`: possible further software for the router, nothing decided
+  - `08-vpn.xml`: foreign traffic through a VLESS subscription, failover and kill switch
 - `.specify/` and `.claude/skills/` are [Spec Kit](https://github.com/github/spec-kit) 1.4.9.
   New work goes through it, and its feature specs land in `specs/`.
 - `.specify/memory/constitution.md` lists the rules every piece of work follows.

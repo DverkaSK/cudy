@@ -1,5 +1,13 @@
 <!--
 Sync Impact Report
+- Version change: 1.0.0 → 1.1.0 (2026-12-09)
+- Modified sections: Scope and Constraints (foreign traffic through a VPN is now in scope;
+  geoblocks and IP-level blocks moved out of "out of scope"); V. LAN Only, No Secrets in Git
+  (subscription URLs and VPN credentials named as secrets)
+- Baseline changed with it: 00-overview.xml (scope, D-VPN), new 08-vpn.xml
+- Templates requiring updates: none
+
+Previous report:
 - Version change: template → 1.0.0
 - Added principles: I. Baseline XML Is the Source of Truth; II. Honest Confidence;
   III. No Routine Maintenance (NON-NEGOTIABLE); IV. Upstream First; V. LAN Only, No Secrets in Git
@@ -48,16 +56,18 @@ not a preference.
 ### V. LAN Only, No Secrets in Git
 
 Router services (LuCI, SSH, tg-ws-proxy) MUST NOT be reachable from WAN. Real secrets (the
-proxy secret, passwords, keys) MUST NOT be committed. Configuration in this repo uses
+proxy secret, passwords, keys, VPN subscription URLs and server credentials) MUST NOT be
+committed. Configuration in this repo uses
 placeholders such as `YOUR_SECRET`.
 
 ## Scope and Constraints
 
 - Hardware: Cudy WR3000U v1 on OpenWrt (mediatek/filogic, aarch64, 512 MiB RAM, 256 MiB
   flash; see `01-router.xml`).
-- In scope: DPI bypass with zapret2, Telegram access with tg-ws-proxy, control through LuCI.
-- Out of scope: geoblocks (the service itself refuses Russian IPs) and general IP-level
-  blocks. Both need a foreign IP, which this setup does not provide.
+- In scope: DPI bypass with zapret2, Telegram access with tg-ws-proxy, foreign traffic
+  through a VPN from the owner's VLESS subscription (this covers geoblocks and IP-level
+  blocks; see `08-vpn.xml`), control through LuCI.
+- Out of scope: choosing or paying for a VPN provider, and running a VPN server of our own.
 - Repository language is English.
 
 ## Workflow and Quality Gates
@@ -77,4 +87,4 @@ and record each amendment in the Sync Impact Report. Versioning: MAJOR when a pr
 removed or redefined, MINOR when a principle or section is added, PATCH for wording.
 Reviews of any change check compliance with principles I-V.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09
+**Version**: 1.1.0 | **Ratified**: 2026-12-09 | **Last Amended**: 2026-12-09

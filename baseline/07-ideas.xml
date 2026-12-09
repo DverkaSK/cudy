@@ -13,7 +13,7 @@
         <item>Encrypted DNS (<c>https-dns-proxy</c> or <c>stubby</c>): the ISP can no longer see or rewrite DNS answers. zapret2 cannot help when a blocked domain resolves to a stub page, so this may matter more than anything else on the list.</item>
         <item>AdGuard Home or <c>adblock-lean</c>: ad and tracker blocking for every device at once. AdGuard Home can also be the encrypted DNS client. Roughly 50–100 MB of RAM; the owner believes the router has 512 MB, which leaves room (check with <c>free -m</c>). The owner prefers this one. Does not remove YouTube or Telegram ads.</item>
         <item>WireGuard server: reach the home network, and through it tg-ws-proxy, from outside. Would address <c>04-tg-ws-proxy.xml</c> RK-AWAY. Needs a public IP or DDNS, which carrier NAT rules out.</item>
-        <item>sing-box or Xray with a foreign VPS: only if a server abroad ever exists. Covers geoblocks and IP-level blocks, which the constitution keeps out of scope today.</item>
+        <item>Foreign traffic through a VPN: taken up as <c>08-vpn.xml</c> once the owner had a VLESS subscription.</item>
         <item><c>luci-app-attendedsysupgrade</c>: firmware upgrades from LuCI that keep installed packages. Fits principle III (no routine maintenance).</item>
         <item>SQM (<c>luci-app-sqm</c>, cake): removes lag while someone downloads. The MT7981 may not shape a full gigabit; likely fine up to a few hundred Mbit/s.</item>
         <item><c>collectd</c> with <c>luci-app-statistics</c>: CPU and traffic graphs, useful for <c>04-tg-ws-proxy.xml</c> T-MEASURE.</item>

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="vpn" version="1" status="draft" updated="2026-12-09">
+  <title>VPN: foreign traffic through a VLESS subscription</title>
+  <summary>All foreign traffic leaves through a VLESS server from the owner's subscription. The router refreshes the subscription every night, tests the servers through the tunnel and switches only to a server that works. During the day it keeps a short list of working servers and fails over to the next one when the current one dies. An optional kill switch blocks foreign traffic instead of letting it leave directly while no server works.</summary>
+
+  <scope>
+    <in>Foreign destinations (addresses outside Russia) from every home device go through the VPN. This covers geoblocks and IP-level blocks, which zapret2 cannot handle.</in>
+    <in>Nightly subscription refresh, server testing, failover and the kill switch, controlled from LuCI.</in>
+    <out>Choosing or paying for a provider. The owner supplies the subscription.</out>
+    <out>Running a VPN server of our own.</out>
+  </scope>
+
+  <context>
+    <p>The owner has a subscription that hands out a set of VLESS servers and changes it over time. Agreed on 2026-12-09: all foreign traffic goes through the VPN, Russian traffic goes directly.</p>
+    <p>A server that answers ICMP ping may still have VLESS blocked, and a working server may ignore ping. So a server counts as working only if a small HTTP request through it succeeds (a URL test, for example to <c>http://www.gstatic.com/generate_204</c>); its delay is the time of that request.</p>
+  </context>
+
+  <facts>
+    <fact id="F-MIHOMO" status="reported" sources="S-NIKKI S-FALLBACK">Mihomo (Clash Meta) loads servers from subscriptions (<c>proxy-providers</c>) on a schedule and has <c>url-test</c> groups (lowest delay) and <c>fallback</c> groups (first working in order), both driven by URL health checks. Its controller API can refresh a provider and run a health check.</fact>
+    <fact id="F-NIKKI" status="reported" sources="S-NIKKI">Nikki is a transparent proxy for OpenWrt built on Mihomo, with a LuCI app and scheduled subscription updates. It needs OpenWrt 24.10 or later, kernel 5.13 or later and firewall4.</fact>
+    <fact id="F-PROVIDER-REPLACE" status="assumption">A plain <c>proxy-providers</c> refresh replaces the server list as it is. Nothing in the engines found so far tests a new list before it is used, or keeps the current server when the new list drops it. That logic has to be written here.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-VPN-SCOPE" status="accepted">
+      <statement>Send all foreign traffic through the VPN; Russian destinations go directly.</statement>
+      <rationale>The owner's choice. Geoblocks and IP-level blocks need a foreign address, and the subscription now provides one. Russian sites, banks and services keep working directly and do not depend on the VPN.</rationale>
+    </decision>
+    <decision id="D-URLTEST" status="accepted">
+      <statement>Judge servers by a URL test through the tunnel, never by ICMP ping.</statement>
+      <rationale>See the context: ping says nothing about whether VLESS gets through.</rationale>
+    </decision>
+    <decision id="D-VPN-ENGINE" status="proposed" sources="S-NIKKI">
+      <statement>Use Nikki (Mihomo) as the engine, with a small script of our own for the nightly refresh and the switching rule.</statement>
+      <rationale>It already has subscriptions, url-test and fallback groups, health checks and an API, so only the "test before use" logic and the LuCI switches are new.</rationale>
+      <alternatives>
+        <alternative outcome="fallback">
+          <option>sing-box with its <c>urltest</c> outbound.</option>
+          <reason>Good failover, but it does not parse subscriptions; the script would have to build the outbounds itself.</reason>
+        </alternative>
+        <alternative outcome="deferred">
+          <option>Podkop or its forks.</option>
+          <reason>Popular in Russia; how it refreshes subscriptions was not found. Check before choosing.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+  </decisions>
+
+  <requirements>
+    <requirement id="R-SUB-REFRESH" ears="event" priority="must">
+      <statement>When it is 03:00, the router shall download the subscription to a temporary file and, if the download fails or yields no servers, keep the current configuration unchanged and log the error.</statement>
+    </requirement>
+    <requirement id="R-KEEP-CURRENT" ears="state" priority="must">
+      <statement>While no server from a new subscription has passed the URL test, the router shall keep using the current server without interrupting traffic.</statement>
+    </requirement>
+    <requirement id="R-TEST-NEW" ears="event" priority="must">
+      <statement>When a new subscription is downloaded, the router shall URL-test every server in it alongside the working connection and rank the working ones by delay.</statement>
+    </requirement>
+    <requirement id="R-SWITCH-RULE" ears="event" priority="must">
+      <statement>When ranking finishes, the router shall switch to the best working server only if the current server is gone from the subscription, has failed, or is slower than it by a set margin, and shall let existing connections finish on the old server.</statement>
+      <acceptance>
+        <criterion>A difference of a few milliseconds does not cause a switch.</criterion>
+        <criterion>Open connections, such as a game session or a download, are not cut by a switch.</criterion>
+      </acceptance>
+    </requirement>
+    <requirement id="R-HEALTH" ears="ubiquitous" priority="must">
+      <statement>The router shall URL-test the current server and a few spare servers from the top of the ranking every few minutes, so that the list of working servers is always fresh.</statement>
+    </requirement>
+    <requirement id="R-FAILOVER" ears="event" priority="must">
+      <statement>When the current server fails several checks in a row within a short window (on the order of 10–15 s) and the kill switch is off, the router shall switch to the next working server.</statement>
+    </requirement>
+    <requirement id="R-KILLSWITCH" ears="optional" priority="must">
+      <statement>Where the kill switch is enabled, the router shall block foreign traffic while no VPN server works, and shall never send it directly; it shall keep failing over and lift the block as soon as a server works.</statement>
+    </requirement>
+    <requirement id="R-SUB-SECRET" ears="ubiquitous" priority="must">
+      <statement>The router shall keep the subscription URL and server credentials only in its own configuration; they shall not appear in this repository or in logs shown in LuCI.</statement>
+    </requirement>
+    <requirement id="R-VPN-LUCI" ears="ubiquitous" priority="should">
+      <statement>LuCI shall show the current server, its delay, the list of working servers and the time of the last refresh, and shall offer the kill switch as a checkbox and a "refresh now" button.</statement>
+    </requirement>
+  </requirements>
+
+  <risks>
+    <risk id="RK-VPN-SPEED" likelihood="medium">
+      <description>VLESS encryption on the MT7981 may cap throughput below the line speed for foreign traffic.</description>
+      <mitigation>Measure on the device before relying on it.</mitigation>
+    </risk>
+    <risk id="RK-DNS-LEAK" likelihood="medium">
+      <description>DNS requests for foreign names leave directly and reveal or break the routing.</description>
+      <mitigation>Resolve foreign names through the VPN (or fake-ip mode) and test for leaks.</mitigation>
+    </risk>
+    <risk id="RK-VPN-MEM" likelihood="low">
+      <description>Mihomo plus AdGuard Home, zapret2 and QoS-Ex may crowd 512 MB of RAM.</description>
+      <mitigation>Check memory with everything running before adding more.</mitigation>
+    </risk>
+  </risks>
+
+  <questions>
+    <question id="Q-GAMES" status="open">
+      <text>Game servers abroad would go through the VPN and gain latency. Should game traffic (by port, domain or device) go directly instead?</text>
+    </question>
+    <question id="Q-ALL-DOWN" status="open">
+      <text>With the kill switch off and every server failing, should foreign traffic go directly (with zapret2 and tg-ws-proxy as the fallback layer) or wait?</text>
+    </question>
+    <question id="Q-ZAPRET-ROLE" status="open">
+      <text>With foreign traffic in the VPN, zapret2 and tg-ws-proxy are needed mainly when the VPN is down. Keep them as that fallback, or route YouTube and Telegram directly through them to save VPN bandwidth?</text>
+    </question>
+    <question id="Q-FOREIGN" status="open">
+      <text>"Foreign" by GeoIP of the destination address, by domain lists, or both? Russian services on foreign CDNs and foreign services on Russian CDNs need a rule.</text>
+    </question>
+  </questions>
+
+  <related>
+    <ref spec="overview" file="00-overview.xml"/>
+    <ref spec="zapret2" file="02-zapret2.xml"/>
+    <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
+    <ref spec="ideas" file="07-ideas.xml"/>
+  </related>
+
+  <sources>
+    <source id="S-NIKKI" href="https://github.com/nikkinikki-org/OpenWrt-nikki">nikkinikki-org/OpenWrt-nikki: README and service docs</source>
+    <source id="S-FALLBACK" href="https://gitea.com/roxicc/clash-v2rayn-backup-proxy-guide">Clash backup-proxy guide: fallback over a url-test group of a subscription</source>
+  </sources>
+</spec>

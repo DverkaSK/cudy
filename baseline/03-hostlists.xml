@@ -7,7 +7,7 @@
     <p>Many public lists are built for VPN routing ("send all of this through the VPN") and mix two different problems:</p>
     <list>
       <item>Blocked inside Russia by the ISP (YouTube, Discord, rutracker). zapret2 can help with these.</item>
-      <item>Blocked by the service itself for Russian IPs (Adobe, JetBrains, ChatGPT, Spotify, Adidas). A foreign IP is needed. zapret2 cannot help, and such entries only add load.</item>
+      <item>Blocked by the service itself for Russian IPs (Adobe, JetBrains, ChatGPT, Spotify, Adidas). A foreign IP is needed, which the VPN provides (<c>08-vpn.xml</c>). zapret2 cannot help, and such entries only add load.</item>
     </list>
   </context>
 

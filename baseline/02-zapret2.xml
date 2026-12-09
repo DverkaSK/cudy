@@ -5,7 +5,7 @@
 
   <scope>
     <in>HTTP (TCP 80), HTTPS (TCP 443) and QUIC (UDP 443) from home devices, plus Discord voice.</in>
-    <out>IP-level blocks. zapret2 cannot bypass them.</out>
+    <out>IP-level blocks. zapret2 cannot bypass them; the VPN handles them (<c>08-vpn.xml</c>).</out>
     <out>Telegram as the main use case. That is tg-ws-proxy's job, see <c>04-tg-ws-proxy.xml</c>.</out>
   </scope>
 
