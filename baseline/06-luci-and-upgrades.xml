@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="luci-and-upgrades" version="2" status="agreed" updated="2026-12-09">
+<spec id="luci-and-upgrades" version="3" status="agreed" updated="2026-12-09">
   <title>Web interface and firmware upgrades</title>
   <summary>Day-to-day control happens in LuCI. tg-ws-proxy has its own page, Services → Telegram proxy, with every setting, the status and the client link; zapret2 is switched in System → Startup. tg-ws-proxy survives firmware upgrades through <c>/lib/upgrade/keep.d</c>.</summary>
 
@@ -8,6 +8,7 @@
     <fact id="F-STARTUP" status="reported">LuCI System → Startup lists every <c>/etc/init.d/</c> service with Enable, Disable, Start, Restart and Stop buttons.</fact>
     <fact id="F-SYSUPGRADE" status="reported">Sysupgrade keeps configuration (<c>/etc/config</c> and the paths in <c>/etc/sysupgrade.conf</c>) but not installed packages or files elsewhere. Attended Sysupgrade (<c>luci-app-attendedsysupgrade</c>) builds a new image that includes the packages already installed.</fact>
     <fact id="F-PIP-LOST" status="assumption">Packages installed with pip and the code in <c>/opt/tg-ws-proxy</c> are not OpenWrt packages, so even Attended Sysupgrade will not bring them back.</fact>
+    <fact id="F-OUTLINE" status="reported" sources="S-OUTLINE">luci-theme-outline is a third-party LuCI theme (Apache-2.0). Its releases ship an <c>.apk</c> for OpenWrt 25.12 and an <c>.ipk</c> for 24.10 and earlier; its <c>install.sh</c> picks the right one from the latest release, checks the checksum, installs it and makes it the active theme. By default the theme updates itself weekly. Not yet tried on the router.</fact>
     <fact id="F-ZAPRET-LUCI" status="reported" sources="S-REMITTOR">Third-party LuCI apps for zapret on OpenWrt exist (remittor/zapret-openwrt). Whether one covers zapret2 and is maintained has not been checked.</fact>
   </facts>
 
@@ -29,6 +30,10 @@
           <reason>Needs the OpenWrt SDK and a package feed. Only worth it if keep.d turns out not to work on the device (T-UPGRADE-TEST).</reason>
         </alternative>
       </alternatives>
+    </decision>
+    <decision id="D-THEME" status="accepted">
+      <statement>Use luci-theme-outline as the LuCI theme. It is linked in this repo as the submodule <c>luci-theme-outline/</c>, pinned to the release that was looked at (v1.5.1); the router installs it from the upstream release with its <c>install.sh</c>.</statement>
+      <rationale>The owner's choice of look for LuCI. The submodule keeps the exact source next to the rest of the setup; the router does not need it.</rationale>
     </decision>
   </decisions>
 
@@ -54,6 +59,7 @@
   <tasks>
     <task id="T-APP" status="done">Write the LuCI page (files in SEC-APP-FILES). Checked in an OpenWrt 25.12.6 container; saving settings from the page is still to be checked on the router.</task>
     <task id="T-PKG" status="done" depends="T-APP">Keep the files across sysupgrade through <c>/lib/upgrade/keep.d/tg-ws-proxy</c> (D-SURVIVE-UPGRADE).</task>
+    <task id="T-THEME" status="todo">After flashing OpenWrt, install the theme over SSH: <c>wget -qO- https://raw.githubusercontent.com/tickcount/luci-theme-outline/master/install.sh | sh</c>, reload LuCI and check that the tg-ws-proxy page (Services → Telegram proxy) renders.</task>
     <task id="T-UPGRADE-TEST" status="todo" depends="T-PKG">Run a sysupgrade on the router with "Keep settings" and confirm the proxy comes back with the same settings and secret.</task>
   </tasks>
 
@@ -63,6 +69,7 @@
   </related>
 
   <sources>
+    <source id="S-OUTLINE" href="https://github.com/tickcount/luci-theme-outline" revision="v1.5.1 (9c0444b)">tickcount/luci-theme-outline: README, releases</source>
     <source id="S-REMITTOR" href="https://github.com/remittor/zapret-openwrt">remittor/zapret-openwrt</source>
   </sources>
 </spec>

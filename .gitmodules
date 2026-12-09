@@ -1,0 +1,3 @@
+[submodule "luci-theme-outline"]
+	path = luci-theme-outline
+	url = https://github.com/tickcount/luci-theme-outline

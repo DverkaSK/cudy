@@ -10,6 +10,7 @@ decided before the setup, and it is where the setup work will be planned.
 ## Layout
 
 - `tg-ws-proxy/`: the Telegram proxy for the router, ready to build and install (see its README)
+- `luci-theme-outline/`: link (git submodule) to [tickcount/luci-theme-outline](https://github.com/tickcount/luci-theme-outline), the LuCI theme to install after flashing (`06-luci-and-upgrades.xml` D-THEME)
 - `baseline/` holds what is known and decided, as XML checked against `baseline/spec.xsd`:
   - `00-overview.xml`: goals, the two kinds of blocking, top-level decisions
   - `01-router.xml`: hardware and OpenWrt
