@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="ideas" version="1" status="draft" updated="2026-12-09">
+  <title>Ideas: other software for the router</title>
+  <summary>Possible additions beyond zapret2 and tg-ws-proxy. Nothing here is decided, researched in depth or scheduled. An idea that is taken up gets its own baseline file and a Spec Kit feature; until then it is only a note.</summary>
+
+  <context>
+    <p>Collected on 2026-12-09 from general knowledge of the OpenWrt ecosystem. Sizes, package names and fit for the WR3000U are unchecked. Each idea is open: it may be dropped.</p>
+  </context>
+
+  <design>
+    <section id="SEC-IDEAS" title="Candidates">
+      <list>
+        <item>Encrypted DNS (<c>https-dns-proxy</c> or <c>stubby</c>): the ISP can no longer see or rewrite DNS answers. zapret2 cannot help when a blocked domain resolves to a stub page, so this may matter more than anything else on the list.</item>
+        <item>AdGuard Home or <c>adblock-lean</c>: ad and tracker blocking for every device at once. AdGuard Home can also be the encrypted DNS client. Roughly 50–100 MB of RAM.</item>
+        <item>WireGuard server: reach the home network, and through it tg-ws-proxy, from outside. Would address <c>04-tg-ws-proxy.xml</c> RK-AWAY. Needs a public IP or DDNS, which carrier NAT rules out.</item>
+        <item>sing-box or Xray with a foreign VPS: only if a server abroad ever exists. Covers geoblocks and IP-level blocks, which the constitution keeps out of scope today.</item>
+        <item><c>luci-app-attendedsysupgrade</c>: firmware upgrades from LuCI that keep installed packages. Fits principle III (no routine maintenance).</item>
+        <item>SQM (<c>luci-app-sqm</c>, cake): removes lag while someone downloads. The MT7981 may not shape a full gigabit; likely fine up to a few hundred Mbit/s.</item>
+        <item><c>collectd</c> with <c>luci-app-statistics</c>: CPU and traffic graphs, useful for <c>04-tg-ws-proxy.xml</c> T-MEASURE.</item>
+        <item>Small extras: <c>luci-app-wol</c> (wake a PC over the network), <c>ddns-scripts</c> (if WireGuard is taken up).</item>
+      </list>
+    </section>
+  </design>
+
+  <related>
+    <ref spec="router" file="01-router.xml"/>
+    <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
+  </related>
+</spec>
