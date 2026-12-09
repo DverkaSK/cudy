@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Implemented
+**Status**: Code complete, awaiting acceptance on the router (checked on a development machine and in an OpenWrt 25.12 x86-64 container only; the constitution counts router work as done only on the real device)
 
 **Input**: User description: "Continue the tg-ws-proxy port by the specs: Cloudflare Worker and HTTP/2 media
 routes, fake TLS (ee secrets), and everything else needed for the proxy to work in full. Bring the baseline in

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="tg-ws-proxy" version="3" status="agreed" updated="2026-12-09">
+<spec id="tg-ws-proxy" version="4" status="agreed" updated="2026-12-09">
   <title>tg-ws-proxy: Telegram through the router</title>
   <summary>tg-ws-proxy is a local MTProto proxy that forwards Telegram traffic through a TLS WebSocket to Telegram's web endpoints instead of raw MTProto. It runs on the router as a static Rust binary (our port in <c>tg-ws-proxy/</c>) under procd. It listens on the LAN address only and is started and stopped from LuCI. Telegram clients at home are pointed at it.</summary>
 
@@ -144,7 +144,7 @@
 
   <tasks>
     <task id="T-PORT" status="done">Write the Rust port, check it against Telegram (F-PORT-WORKS) and on OpenWrt 25.12.6 (F-PORT-OPENWRT).</task>
-    <task id="T-PARITY" status="done" depends="T-PORT">Port HTTP/2 media, the Cloudflare Worker route and fake TLS (<c>specs/001-upstream-parity</c>; F-PORT-H2, F-PORT-WORKER, F-PORT-FAKETLS).</task>
+    <task id="T-PARITY" status="in-progress" depends="T-PORT">Port HTTP/2 media, the Cloudflare Worker route and fake TLS (<c>specs/001-upstream-parity</c>; F-PORT-H2, F-PORT-WORKER, F-PORT-FAKETLS). Code is written and checked on a development machine and in an OpenWrt container; still to pass the spec's acceptance criteria on the WR3000U, and the Worker route against a real Worker.</task>
     <task id="T-PY" status="todo" depends="T-PORT">Install the port on the router (SEC-INSTALL).</task>
     <task id="T-SVC" status="todo" depends="T-PY">Create the procd service with a fixed secret, enable and start it from LuCI.</task>
     <task id="T-CLIENT" status="todo" depends="T-SVC">Send the t.me/proxy link to Saved Messages and connect each household device.</task>

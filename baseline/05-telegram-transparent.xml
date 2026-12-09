@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="telegram-transparent" version="2" status="implemented" updated="2026-12-09">
+<spec id="telegram-transparent" version="3" status="agreed" updated="2026-12-09">
   <title>Transparent Telegram mode</title>
   <summary>Telegram clients stay set to a direct connection. At home, the router intercepts their connections to Telegram addresses and hands them to tg-ws-proxy. Away from home, Telegram connects directly. Nothing has to be switched in the app. Built into the Rust port (<c>--transparent</c>, UCI option <c>transparent</c>) and off by default until it is checked with real Telegram apps.</summary>
 
