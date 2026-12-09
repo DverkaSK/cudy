@@ -94,7 +94,7 @@
     <task id="T-PATCH" status="done">Write the transparent listener, in the Rust port rather than as an upstream patch (F-PORT-TRANSPARENT).</task>
     <task id="T-NFT" status="done" depends="T-PATCH">Add the nftables redirect rule for IPv4 and an option to block Telegram over IPv6 for LAN clients (UCI <c>block_ipv6</c>).</task>
     <task id="T-APPS" status="todo" depends="T-NFT">On the router, as part of <c>04-tg-ws-proxy.xml</c> T-RS-DEVICE, turn transparent mode on in tg-ws-proxy-rs and use Telegram on Android, iOS and Desktop with no proxy set; then decide whether it becomes the default.</task>
-    <task id="T-PR" status="done" depends="T-NFT">Not needed: tg-ws-proxy-rs already has transparent mode (D-UPSTREAM). The IPv6 block, if needed, goes there (<c>04-tg-ws-proxy.xml</c> T-RS-IPV6).</task>
+    <task id="T-PR" status="done" depends="T-NFT">Not needed: tg-ws-proxy-rs already has transparent mode (D-UPSTREAM). The IPv6 block, if needed, goes into our patched build first (<c>04-tg-ws-proxy.xml</c> T-RS-IPV6, T-RS-PATCHED).</task>
   </tasks>
 
   <related>
