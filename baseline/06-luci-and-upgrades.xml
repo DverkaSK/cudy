@@ -52,7 +52,7 @@
   <questions>
     <question id="Q-ZAPRET-LUCI" status="open">
       <text>Is there a maintained LuCI app that supports zapret2, not only zapret1?</text>
-      <verify>Check remittor/zapret-openwrt releases and issues.</verify>
+      <verify>Check remittor/zapret-openwrt releases and issues. Candidates seen on 2026-12-09: nfqws2-ui and zapret2wizard (<c>07-ideas.xml</c> SEC-SURVEY).</verify>
     </question>
   </questions>
 

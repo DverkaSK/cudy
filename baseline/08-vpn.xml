@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="vpn" version="1" status="draft" updated="2026-12-09">
+<spec id="vpn" version="2" status="draft" updated="2026-12-09">
   <title>VPN: foreign traffic through a VLESS subscription</title>
   <summary>All foreign traffic leaves through a VLESS server from the owner's subscription. The router refreshes the subscription every night, tests the servers through the tunnel and switches only to a server that works. During the day it keeps a short list of working servers and fails over to the next one when the current one dies. An optional kill switch blocks foreign traffic instead of letting it leave directly while no server works.</summary>
 
@@ -39,6 +39,18 @@
           <reason>Good failover, but it does not parse subscriptions; the script would have to build the outbounds itself.</reason>
         </alternative>
         <alternative outcome="deferred">
+          <option>splify2 with the steer core: per-device rules, subscription node groups by latency with <c>on_fail</c>, fake-IP domains, atomic nftables.</option>
+          <reason>Closest to these requirements out of the box; the panel has no licence and both are four months old (<c>07-ideas.xml</c> SEC-SURVEY).</reason>
+        </alternative>
+        <alternative outcome="deferred">
+          <option>Tachyon: everything in one daemon, including per-device rules, balancers and a failure policy.</option>
+          <reason>Beta, one author, its own Rust cryptography. Revisit at a stable 2.0.</reason>
+        </alternative>
+        <alternative outcome="deferred">
+          <option>RouteFlux: Xray subscription manager with automatic node choice.</option>
+          <reason>Smaller; check how it handles a new subscription before use.</reason>
+        </alternative>
+        <alternative outcome="deferred">
           <option>Podkop or its forks.</option>
           <reason>Popular in Russia; how it refreshes subscriptions was not found. Check before choosing.</reason>
         </alternative>
@@ -75,6 +87,19 @@
     <requirement id="R-SUB-SECRET" ears="ubiquitous" priority="must">
       <statement>The router shall keep the subscription URL and server credentials only in its own configuration; they shall not appear in this repository or in logs shown in LuCI.</statement>
     </requirement>
+    <requirement id="R-VPN-ALLOW" ears="state" priority="must">
+      <statement>While a device is not on the VPN allow list, the router shall send all of its traffic directly (with zapret2 and tg-ws-proxy still applying); the owner adds and removes devices from the list in LuCI, new devices start off the list, and changes apply without a reboot or a reconnect.</statement>
+      <acceptance>
+        <criterion>The kill switch affects only devices on the list.</criterion>
+        <criterion>LuCI marks devices that use a random MAC address, since such a device can drop off the list.</criterion>
+      </acceptance>
+    </requirement>
+    <requirement id="R-GUEST" ears="ubiquitous" priority="should">
+      <statement>The router shall offer a guest Wi-Fi network that goes only directly, never through the VPN, and is isolated from home devices and from the router's own services.</statement>
+    </requirement>
+    <requirement id="R-DIRECT-EXCEPTIONS" ears="ubiquitous" priority="should">
+      <statement>The router shall let chosen traffic of an allowed device go directly: torrents, and games once Q-GAMES is answered.</statement>
+    </requirement>
     <requirement id="R-VPN-LUCI" ears="ubiquitous" priority="should">
       <statement>LuCI shall show the current server, its delay, the list of working servers and the time of the last refresh, and shall offer the kill switch as a checkbox and a "refresh now" button.</statement>
     </requirement>
@@ -88,6 +113,14 @@
     <risk id="RK-DNS-LEAK" likelihood="medium">
       <description>DNS requests for foreign names leave directly and reveal or break the routing.</description>
       <mitigation>Resolve foreign names through the VPN (or fake-ip mode) and test for leaks.</mitigation>
+    </risk>
+    <risk id="RK-WHITELIST" likelihood="medium" impact="high">
+      <description>The ISP switches to a white-list regime and foreign VPN servers become unreachable.</description>
+      <mitigation>Keep servers that chain through a Russian address in the subscription at the end of the failover order rather than discarding them; see the overview in <c>07-ideas.xml</c> SEC-SURVEY.</mitigation>
+    </risk>
+    <risk id="RK-PROTO-BLOCK" likelihood="medium" impact="high">
+      <description>The ISP learns to recognise VLESS itself and every server fails at once.</description>
+      <mitigation>Use an engine that supports several transports (Reality, XHTTP and others); with the kill switch off, zapret2 and tg-ws-proxy stay as the fallback.</mitigation>
     </risk>
     <risk id="RK-VPN-MEM" likelihood="low">
       <description>Mihomo plus AdGuard Home, zapret2 and QoS-Ex may crowd 512 MB of RAM.</description>
@@ -106,7 +139,7 @@
       <text>With foreign traffic in the VPN, zapret2 and tg-ws-proxy are needed mainly when the VPN is down. Keep them as that fallback, or route YouTube and Telegram directly through them to save VPN bandwidth?</text>
     </question>
     <question id="Q-FOREIGN" status="open">
-      <text>"Foreign" by GeoIP of the destination address, by domain lists, or both? Russian services on foreign CDNs and foreign services on Russian CDNs need a rule.</text>
+      <text>"Foreign" by GeoIP of the destination address, by domain lists, or both? Russian services on foreign CDNs and foreign services on Russian CDNs need a rule. Ready lists exist: ru-direct (ru-lite, ru-standard, ru-full) and rekryt/iplist (<c>07-ideas.xml</c> SEC-SURVEY).</text>
     </question>
   </questions>
 

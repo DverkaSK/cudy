@@ -147,7 +147,7 @@
   <risks>
     <risk id="RK-AWAY" likelihood="high">
       <description>Away from home the proxy is unreachable and Telegram hangs on "Connecting to proxy".</description>
-      <mitigation>Switch it off through the shield icon. The lasting fix is the transparent mode in <c>05-telegram-transparent.xml</c>, which needs no client setting at all.</mitigation>
+      <mitigation>Switch it off through the shield icon. The lasting fix is the transparent mode in <c>05-telegram-transparent.xml</c>, which needs no client setting at all. To use the home proxy while away: Dawnline (AmneziaWG, needs the router reachable from outside) or Tailscale (works behind carrier NAT); see <c>07-ideas.xml</c> SEC-SURVEY.</mitigation>
     </risk>
     <risk id="RK-UPGRADE" likelihood="high">
       <description>An OpenWrt sysupgrade wipes pip-installed packages and <c>/opt</c>.</description>
