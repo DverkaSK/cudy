@@ -26,6 +26,10 @@
     <fact id="F-DISCORD" status="verified" sources="S-Z">The Discord IP Discovery detector (<c>IsDiscordIpDiscoveryRequest</c>) matches a 74-byte UDP payload: header <c>00 01 00 46</c>, then 64 zero bytes. The bundled script <c>init.d/custom.d.examples.linux/50-discord-media</c> catches it on ports 50000-50099 and 19294-19344 and sends two 16-byte zero fakes first.</fact>
     <fact id="F-DISCORD-WHY" status="assumption">The zero fakes probably work because the DPI classifies a UDP flow by its first packet and stops watching it once the flow looks unknown. The Discord server ignores the junk.</fact>
     <fact id="F-AUTOLIST" status="verified" sources="S-Z">Autohostlist is a built-in feature (manual sections "Фильтрация по листам" and "Детектор неудач автохостлистов"). <c>MODE_FILTER=autohostlist</c> makes the init scripts pass the user list, the downloaded list, the exclude list and the autolist together (<c>common/list.sh</c>).</fact>
+    <fact id="F-INSTALLED" status="verified" sources="S-Z-REL">On 2026-12-09 zapret2 v1.0.8 (<c>zapret2-v1.0.8-openwrt-embedded.tar.gz</c>, sha256 <c>b3bda750…e43b</c>) was installed to <c>/opt/zapret2</c> with <c>install_easy.sh</c>: nftables, <c>NFQWS2_ENABLE=1</c>, <c>MODE_FILTER=autohostlist</c>, no list download, <c>FLOWOFFLOAD=donttouch</c>, IPv6 off (the WAN has none). The installer added <c>kmod-nft-queue</c> and <c>curl</c> with apk, a procd service <c>/etc/init.d/zapret2</c> (enabled), an ifup hook and a cron line for <c>get_config.sh</c>. Two nfqws2 processes run (main and Discord voice); RAM in use after start is about 75 MB of 485 MB.</fact>
+    <fact id="F-WORKS" status="verified">Measured on the router on 2026-12-09 with curl: with zapret2 stopped, youtube.com, discord.com, x.com and instagram.com time out (DPI block); with it started they answer 200 in 0.3–0.6 s. rutracker.org, not in the user list, failed three times, landed in <c>zapret-hosts-auto.txt</c> and then answered 301. After a reboot the service started by itself and the same checks passed.</fact>
+    <fact id="F-DEBUGLOG" status="verified">The autolist debug log is on (<c>AUTOHOSTLIST_DEBUGLOG=1</c>, <c>ipset/zapret-hosts-auto-debug.log</c>). nfqws2 writes only autolist events to it. The weekly <c>update-hostlist.sh</c> run trims it to the last 2000 lines in place, keeping the file owner (<c>daemon</c>), so it stays within a few hundred kilobytes with no manual cleanup. Trimming was tested on 2026-12-09 with a 2500-line file.</fact>
+    <fact id="F-KEEP" status="verified">sysupgrade keeps <c>/opt/zapret2/</c>, <c>/etc/init.d/zapret2</c>, <c>/etc/rc.d/S21zapret2</c> and <c>/etc/hotplug.d/iface/90-zapret2</c> through entries (and <c>/etc/crontabs/root</c> by default) in <c>/etc/sysupgrade.conf</c> (checked with <c>sysupgrade -l</c>). The packages <c>kmod-nft-queue</c> and <c>curl</c> are not files and come back only with an image that includes them, for example from Attended Sysupgrade.</fact>
   </facts>
 
   <decisions>
@@ -130,10 +134,10 @@
   </risks>
 
   <tasks>
-    <task id="T-INSTALL" status="todo">Install zapret2 on OpenWrt with <c>install_easy.sh</c>, choosing <c>MODE_FILTER=autohostlist</c>.</task>
-    <task id="T-LISTS" status="todo" depends="T-INSTALL">Fill the user hostlist and the exclude list per <c>03-hostlists.xml</c>.</task>
-    <task id="T-DISCORD" status="todo" depends="T-INSTALL">Enable the <c>50-discord-media</c> custom script.</task>
-    <task id="T-CHECK" status="todo" depends="T-LISTS T-DISCORD">Check that YouTube, the Discord website and Discord voice work from a LAN device. Compare download speed with zapret2 started and stopped.</task>
+    <task id="T-INSTALL" status="done">Install zapret2 on OpenWrt with <c>install_easy.sh</c>, choosing <c>MODE_FILTER=autohostlist</c>.</task>
+    <task id="T-LISTS" status="in-progress" depends="T-INSTALL">Fill the user hostlist and the exclude list per <c>03-hostlists.xml</c>. The user hostlist is installed from <c>zapret2/zapret-hosts-user.txt</c>; the exclude list is still the default.</task>
+    <task id="T-DISCORD" status="done" depends="T-INSTALL">Enable the <c>50-discord-media</c> custom script. Enabled and its nftables rule is in place; a voice call is still to be tested under T-CHECK.</task>
+    <task id="T-CHECK" status="in-progress" depends="T-LISTS T-DISCORD">Check that YouTube, the Discord website and Discord voice work from a LAN device. Compare download speed with zapret2 started and stopped.</task>
   </tasks>
 
   <related>
@@ -142,6 +146,7 @@
   </related>
 
   <sources>
+    <source id="S-Z-REL" href="https://github.com/bol-van/zapret2/releases/tag/v1.0.8" revision="v1.0.8 (2026-11-25)">bol-van/zapret2 release v1.0.8</source>
     <source id="S-Z" href="https://github.com/bol-van/zapret2" revision="9790228 (2026-12-08)">bol-van/zapret2: source code, config.default, docs/readme.md, docs/manual.md, docs/changes.txt</source>
   </sources>
 </spec>

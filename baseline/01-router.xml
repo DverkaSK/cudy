@@ -4,16 +4,22 @@
   <summary>A Cudy WR3000U v1 is flashed with OpenWrt. Its hardware has plenty of headroom for zapret2 and tg-ws-proxy. The hardware figures come from a third-party wiki and still need checking against the device and the official OpenWrt page.</summary>
 
   <facts>
-    <fact id="F-SOC" status="reported" sources="S-TID">SoC MediaTek MT7981B: 2× ARM Cortex-A53 at 1.3 GHz, 64-bit (aarch64).</fact>
-    <fact id="F-RAM" status="reported" sources="S-TID">RAM: 512 MiB.</fact>
-    <fact id="F-FLASH" status="reported" sources="S-TID">Flash: 256 MiB. The "256MB" in the product listing name refers to flash, not RAM. Chip type is not documented.</fact>
+    <fact id="F-SOC" status="verified" sources="S-TID">SoC MediaTek MT7981B: 2× ARM Cortex-A53 at 1.3 GHz, 64-bit (aarch64). Confirmed on the device on 2026-12-09: OpenWrt reports MediaTek MT7981 and board <c>cudy,wr3000u-v1</c>.</fact>
+    <fact id="F-RAM" status="verified" sources="S-TID">RAM: 512 MiB. <c>free</c> on OpenWrt 25.12.6 shows 496716 KiB total.</fact>
+    <fact id="F-FLASH" status="verified" sources="S-TID">Flash: 256 MiB. The "256MB" in the product listing name refers to flash, not RAM. Chip type is not documented. On the device: NAND with partitions BL2 1 MiB, u-boot-env 512 KiB, Factory 2 MiB, bdinfo 256 KiB, FIP 2 MiB, ubi 230 MiB; the overlay has about 185 MiB free after a fresh install.</fact>
     <fact id="F-PORTS" status="reported" sources="S-TID">1× WAN and 4× LAN gigabit Ethernet (MediaTek MT7531 switch), 1× USB 3.0, Wi-Fi 6 AX3000 (MT7976CN), serial console 3.3 V TTL 115200 8N1, power 12 V 1.5 A.</fact>
     <fact id="F-OPENWRT" status="reported" sources="S-TID">OpenWrt target <c>mediatek/filogic</c>, package architecture <c>aarch64_cortex-a53</c>. The wiki lists 25.12.6 as the current supported version and support commit <c>b9d7b448c256bb3860c7965ccf599c29c4847cb4</c>. It also warns that the device has multiple hardware revisions.</fact>
     <fact id="F-TOH-BLOCKED" status="verified">The official OpenWrt Table of Hardware page for this device could not be read by an automated fetch (bot protection). It has to be opened in a browser.</fact>
-    <fact id="F-SIGNED" status="reported" sources="S-FORUM">Some Cudy models need a Cudy-signed intermediate OpenWrt image before the official OpenWrt sysupgrade image can be flashed. Whether this applies to the WR3000U is not known.</fact>
+    <fact id="F-SIGNED" status="verified" sources="S-SUPPORT">The OpenWrt support commit for the WR3000U v1 gives two install paths: upload a Cudy RSA-signed intermediate image in the stock web interface, or boot the initramfs image over UART and TFTP. The commit also describes going back to stock firmware over TFTP (recovery.bin, reset held for 5 s at power-on, stock UI at <c>http://192.168.10.1</c>).</fact>
+    <fact id="F-INTERMEDIATE" status="verified" sources="S-CUDY-DRIVE">Cudy's intermediate image for this model is <c>WR3000U-256MB V1.0.zip</c> in the folder linked from Cudy's OpenWrt FAQ. It holds <c>cudy_wr3000u-256-v1-sysupgrade.bin</c> (sha256 <c>091756eb…554b</c>, OpenWrt <c>23.05-SNAPSHOT-CUDY</c>, supported devices <c>cudy,wr3000u-v1</c> and <c>R138</c>, SoC MT7981) and its DTS. Checked on 2026-12-09 by reading the image metadata.</fact>
+    <fact id="F-IMAGES" status="verified">OpenWrt 25.12.6 ships <c>openwrt-25.12.6-mediatek-filogic-cudy_wr3000u-v1-initramfs-kernel.bin</c> (sha256 <c>717f0575…c111</c>) and <c>…-squashfs-sysupgrade.bin</c> (sha256 <c>d02e07c3…2c14</c>). The stock firmware for recovery is <c>WR3000U-R138-2.4.29-20260427-104733-sysupgrade.bin</c> from the Cudy download center.</fact>
+    <fact id="F-INSTALLED" status="verified">On 2026-12-09 the router was flashed: stock 2.4.29, then the Cudy intermediate image (OpenWrt 23.05-SNAPSHOT-CUDY, kernel 5.15), then official OpenWrt 25.12.6 (r33311-981c978eff, kernel 6.12.112) with <c>sysupgrade -n</c>. Both radios (2g and 5g on <c>platform/soc/18000000.wifi</c>) are detected; WAN gets an address from the TP-Link; the WAN firewall zone rejects input.</fact>
+    <fact id="F-BACKUP" status="verified">Before the official image was flashed, BL2, u-boot-env, Factory, bdinfo and FIP were dumped from the intermediate OpenWrt and checked by sha256 against the device. The dumps, the stock firmware and both OpenWrt images are kept on the owner's PC outside this repository, since Factory holds the unit's MAC addresses and calibration.</fact>
+    <fact id="F-FIRST-SETUP" status="verified">First setup on 2026-12-09: root password set; the owner's ed25519 key in <c>/etc/dropbear/authorized_keys</c>; dropbear listens on LAN only; hostname <c>cudy</c>, zone Europe/Moscow; Wi-Fi country RU, SSIDs <c>Kudy-2.4GHz</c> (channel 1, HE20) and <c>Tudy-5GHz</c> (channel 36, HE80), both WPA2-PSK/WPA3-SAE mixed. LAN stays <c>192.168.1.1/24</c>, which does not clash with the TP-Link's <c>192.168.0.0/24</c>.</fact>
+    <fact id="F-UNIT" status="verified">The owner's unit runs stock firmware with the web interface at <c>http://192.168.10.1</c> (page title <c>WR3000U-256MB</c>), Wi-Fi <c>Cudy-1ED1</c>, MAC prefix <c>D4:0D:AB</c>. Checked on 2026-12-09. Its WAN port sits behind the ISP's TP-Link router (double NAT).</fact>
     <fact id="F-STOCK" status="assumption">The stock Cudy firmware is OpenWrt-based but closed: custom packages and web interface changes are not possible.</fact>
-    <fact id="F-APK" status="assumption">OpenWrt 25.12 uses <c>apk</c> as the package manager. 24.10 and older use <c>opkg</c>. Check on the device.</fact>
-    <fact id="F-ACCESS" status="reported">After flashing, the web interface (LuCI) is at <c>http://192.168.1.1</c> and SSH at <c>root@192.168.1.1</c>. Windows 10 and later have an SSH client built in.</fact>
+    <fact id="F-APK" status="verified">OpenWrt 25.12 uses <c>apk</c> as the package manager. 24.10 and older use <c>opkg</c>. Check on the device. OpenWrt 25.12.6 on the router ships apk-tools 3.0.5.</fact>
+    <fact id="F-ACCESS" status="verified">After flashing, the web interface (LuCI) is at <c>http://192.168.1.1</c> and SSH at <c>root@192.168.1.1</c>. Windows 10 and later have an SSH client built in. Checked after flashing on 2026-12-09.</fact>
   </facts>
 
   <decisions>
@@ -40,20 +46,22 @@
   </requirements>
 
   <questions>
-    <question id="Q-SPECS" status="open">
+    <question id="Q-SPECS" status="answered">
       <text>Are the RAM and flash sizes right for this exact unit and hardware revision?</text>
       <verify>Read the label on the device and the OpenWrt ToH page in a browser. After flashing, run <c>free -m</c> and <c>cat /proc/mtd</c>.</verify>
+      <answer>Yes: 512 MiB RAM and 256 MiB NAND, see F-RAM and F-FLASH.</answer>
     </question>
-    <question id="Q-INSTALL" status="open">
+    <question id="Q-INSTALL" status="answered">
       <text>What is the install path from stock firmware: a direct upload in the Cudy web interface, or a Cudy-signed intermediate image first?</text>
       <verify>Read the install section of the support commit and the OpenWrt ToH page.</verify>
+      <answer>Upload the Cudy-signed intermediate image (F-INTERMEDIATE) in the stock web interface, then flash the official sysupgrade image from the intermediate OpenWrt at <c>http://192.168.1.1</c> without keeping settings. UART with TFTP is the fallback and the recovery path (F-SIGNED).</answer>
     </question>
   </questions>
 
   <tasks>
-    <task id="T-TOH" status="todo">Open the OpenWrt ToH page for the Cudy WR3000U v1 in a browser and confirm hardware, revision and install method.</task>
-    <task id="T-FLASH" status="todo" depends="T-TOH">Flash OpenWrt following the documented path. Keep the stock firmware image for recovery.</task>
-    <task id="T-FIRST" status="todo" depends="T-FLASH">Set the root password, add an SSH key, set up Wi-Fi and note the LAN address.</task>
+    <task id="T-TOH" status="done">Open the OpenWrt ToH page for the Cudy WR3000U v1 in a browser and confirm hardware, revision and install method.</task>
+    <task id="T-FLASH" status="done" depends="T-TOH">Flash OpenWrt following the documented path. Keep the stock firmware image for recovery.</task>
+    <task id="T-FIRST" status="done" depends="T-FLASH">Set the root password, add an SSH key, set up Wi-Fi and note the LAN address.</task>
   </tasks>
 
   <related>
@@ -64,6 +72,8 @@
   <sources>
     <source id="S-TID" href="https://techinfodepot.shoutwiki.com/wiki/Cudy_WR3000U_v1">TechInfoDepot: Cudy WR3000U v1 (page revision 2026-11-15)</source>
     <source id="S-TOH" href="https://openwrt.org/toh/cudy/wr3000u_v1">OpenWrt Table of Hardware: Cudy WR3000U v1 (not read, bot protection)</source>
+    <source id="S-SUPPORT" href="https://github.com/openwrt/openwrt/commit/b9d7b448c256bb3860c7965ccf599c29c4847cb4">OpenWrt commit b9d7b448: mediatek: add support for Cudy WR3000U v1 (PR 24447)</source>
+    <source id="S-CUDY-DRIVE" href="https://drive.google.com/drive/folders/1BKVarlwlNxf7uJUtRhuMGUqeCa5KpMnj">Cudy Intermediary OpenWrt Firmware folder (Google Drive), read 2026-12-09</source>
     <source id="S-FORUM" href="https://forum.openwrt.org/t/support-for-cudy-wr3000/155463">OpenWrt forum: Support for Cudy WR3000</source>
   </sources>
 </spec>
