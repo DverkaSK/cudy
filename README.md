@@ -2,7 +2,7 @@
 
 Notes and specs for my home router: a Cudy WR3000U on OpenWrt running
 [zapret2](https://github.com/bol-van/zapret2) for DPI bypass and
-[tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) for Telegram, as our Rust port in `tg-ws-proxy/`.
+[tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) for Telegram, through the community Rust port tg-ws-proxy-rs with our patches in `tg-ws-proxy-rs/`.
 
 OpenWrt 25.12.6 and zapret2 v1.0.8 are installed on the router (2026-12-09); tg-ws-proxy
 and the VPN are not yet. This repo records what was researched and decided, and it is where the setup
@@ -11,7 +11,7 @@ work is planned.
 ## Layout
 
 - `zapret2/zapret-hosts-user.txt`: the zapret2 user hostlist installed on the router (`03-hostlists.xml`)
-- `tg-ws-proxy/`: the Telegram proxy for the router, ready to build and install (see its README)
+- `tg-ws-proxy-rs/`: our patches to [valnesfjord/tg-ws-proxy-rs](https://github.com/valnesfjord/tg-ws-proxy-rs), the Telegram proxy the router runs, and the script that builds it (`04-tg-ws-proxy.xml` D-RS)
 - `luci-theme-outline/`: link (git submodule) to [tickcount/luci-theme-outline](https://github.com/tickcount/luci-theme-outline), the LuCI theme to install after flashing (`06-luci-and-upgrades.xml` D-THEME)
 - `baseline/` holds what is known and decided, as XML checked against `baseline/spec.xsd`:
   - `00-overview.xml`: goals, the two kinds of blocking, top-level decisions

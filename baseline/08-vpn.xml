@@ -16,6 +16,8 @@
   </context>
 
   <facts>
+    <fact id="F-META-IP-BLOCK" status="verified">On 2026-12-10 the ISP blocked Instagram and Facebook by address: TCP to Meta servers (<c>57.144.248.0/24</c>, <c>31.13.72.0/24</c>) connects, then nothing comes back, with the real SNI and with <c>example.com</c> alike. zapret2 cannot help; the VPN must carry Meta.</fact>
+    <fact id="F-TIKTOK-SLOW" status="verified">On 2026-12-10 TikTok was reachable from home without the VPN (API, CDN and the site answered in about 0.1 s; the phone pulled video from Akamai at about 5.5 Mbit/s while the line gave 59-91 Mbit/s), yet videos in a profile loaded very slowly. The owner reports no such problem through a VPN. TikTok limits Russian addresses, so it goes through the VPN.</fact>
     <fact id="F-MIHOMO" status="reported" sources="S-NIKKI S-FALLBACK">Mihomo (Clash Meta) loads servers from subscriptions (<c>proxy-providers</c>) on a schedule and has <c>url-test</c> groups (lowest delay) and <c>fallback</c> groups (first working in order), both driven by URL health checks. Its controller API can refresh a provider and run a health check.</fact>
     <fact id="F-NIKKI" status="reported" sources="S-NIKKI">Nikki is a transparent proxy for OpenWrt built on Mihomo, with a LuCI app and scheduled subscription updates. It needs OpenWrt 24.10 or later, kernel 5.13 or later and firewall4.</fact>
     <fact id="F-PROVIDER-REPLACE" status="assumption">A plain <c>proxy-providers</c> refresh replaces the server list as it is. Nothing in the engines found so far tests a new list before it is used, or keeps the current server when the new list drops it. That logic has to be written here.</fact>
@@ -59,6 +61,12 @@
   </decisions>
 
   <requirements>
+    <requirement id="R-VPN-TG-CALLS" ears="ubiquitous" priority="must">
+      <statement>The router shall send UDP from home devices to Telegram's address ranges (call relays) through the VPN, so Telegram voice and video calls connect; Telegram messages keep going through tg-ws-proxy.</statement>
+      <acceptance>
+        <criterion>A Telegram voice call from the phone on home Wi-Fi connects and carries sound both ways.</criterion>
+      </acceptance>
+    </requirement>
     <requirement id="R-SUB-REFRESH" ears="event" priority="must">
       <statement>When it is 03:00, the router shall download the subscription to a temporary file and, if the download fails or yields no servers, keep the current configuration unchanged and log the error.</statement>
     </requirement>

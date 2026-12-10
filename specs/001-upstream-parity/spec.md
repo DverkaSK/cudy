@@ -1,5 +1,7 @@
 # Feature Specification: tg-ws-proxy upstream parity
 
+> **Closed 2026-12-10.** The port this spec covered (`tg-ws-proxy/`) was removed: the router runs tg-ws-proxy-rs instead (`baseline/04-tg-ws-proxy.xml` D-RS). The code is in git history, last in commit 257f77d.
+
 **Feature Branch**: `001-upstream-parity`
 
 **Created**: 2026-12-09

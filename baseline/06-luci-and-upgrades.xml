@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <spec id="luci-and-upgrades" version="4" status="agreed" updated="2026-12-09">
   <title>Web interface and firmware upgrades</title>
-  <summary>Day-to-day control happens in LuCI. tg-ws-proxy has its own page from the LuCI package of tg-ws-proxy-rs, Services → Telegram WS Proxy (Rust) (our port has its own, Services → Telegram proxy); zapret2 is switched in System → Startup. tg-ws-proxy must survive firmware upgrades; our port does through <c>/lib/upgrade/keep.d</c>, tg-ws-proxy-rs does not yet (<c>04-tg-ws-proxy.xml</c> F-RS-GAPS, T-RS-PATCHED).</summary>
+  <summary>Day-to-day control happens in LuCI. tg-ws-proxy has its own page from the LuCI package of tg-ws-proxy-rs, Services → Telegram WS Proxy (Rust); zapret2 is switched in System → Startup. tg-ws-proxy must survive firmware upgrades; our port does through <c>/lib/upgrade/keep.d</c>, tg-ws-proxy-rs does not yet (<c>04-tg-ws-proxy.xml</c> F-RS-GAPS, T-RS-PATCHED).</summary>
 
   <facts>
     <fact id="F-LUCI" status="reported">LuCI is open source. Since OpenWrt 19.07, pages are client-side JavaScript views over UCI config, and most serious packages ship a <c>luci-app-*</c>.</fact>
@@ -10,6 +10,7 @@
     <fact id="F-PIP-LOST" status="assumption">Packages installed with pip and the code in <c>/opt/tg-ws-proxy</c> are not OpenWrt packages, so even Attended Sysupgrade will not bring them back.</fact>
     <fact id="F-OUTLINE" status="reported" sources="S-OUTLINE">luci-theme-outline is a third-party LuCI theme (Apache-2.0). Its releases ship an <c>.apk</c> for OpenWrt 25.12 and an <c>.ipk</c> for 24.10 and earlier; its <c>install.sh</c> picks the right one from the latest release, checks the checksum, installs it and makes it the active theme. By default the theme updates itself weekly. Not yet tried on the router.</fact>
     <fact id="F-OUTLINE-ON" status="verified" sources="S-OUTLINE">On 2026-12-10 Outline v1.5.1 (<c>luci-theme-outline-1.5.1-r20261120.apk</c>) was installed with the repo's pinned <c>install.sh</c> (checksum verified by the script) and made the active theme. Its installer had turned on weekly self-updates (UCI <c>outline.updates.auto '1'</c>, a cron line <c>/usr/libexec/outline/job auto</c>); both were switched off the same day (D-THEME). Only toggling auto-update in the theme's LuCI section adds the cron line back.</fact>
+    <fact id="F-OUTLINE-LAYOUT" status="verified">With Outline v1.5.1 the Associated Stations table on Network → Wireless squeezes its columns, so text wraps a word or two per line ("Access / Point", "648.5 Mbit/ / s"). Seen by the owner on 2026-12-10. Cosmetic; the page works.</fact>
     <fact id="F-ZAPRET-LUCI" status="reported" sources="S-REMITTOR">Third-party LuCI apps for zapret on OpenWrt exist (remittor/zapret-openwrt). Whether one covers zapret2 and is maintained has not been checked.</fact>
   </facts>
 
@@ -19,11 +20,11 @@
       <rationale>No development needed. Settings (port, secret) are changed in the service file over SSH, which is rare.</rationale>
     </decision>
     <decision id="D-LUCI-APP" status="accepted">
-      <statement>Ship a LuCI page for tg-ws-proxy with every UCI setting, the service status and the ready client link. With D-RS this is the <c>luci-app-tg-ws-proxy-rs</c> package; our page (SEC-APP-FILES) stays with our port.</statement>
+      <statement>Ship a LuCI page for tg-ws-proxy with every UCI setting, the service status and the ready client link. With D-RS this is the <c>luci-app-tg-ws-proxy-rs</c> package; our own page went with our port (SEC-APP-FILES).</statement>
       <rationale>Changing settings without SSH, and showing the client link where it is needed.</rationale>
     </decision>
     <decision id="D-SURVIVE-UPGRADE" status="accepted">
-      <statement>Every file tg-ws-proxy needs must survive sysupgrade. For our port: list the binary, the init script and the LuCI files in <c>/lib/upgrade/keep.d/tg-ws-proxy</c>. For tg-ws-proxy-rs the same goes into our patched build first and becomes a pull request only after it works on the router (<c>04-tg-ws-proxy.xml</c> T-RS-PATCHED, T-RS-PR). Settings and the secret live in <c>/etc/config/tg-ws-proxy</c>, which sysupgrade keeps.</statement>
+      <statement>Every file tg-ws-proxy needs must survive sysupgrade. For tg-ws-proxy-rs the binary, the init script and the LuCI files are listed in <c>/lib/upgrade/keep.d/luci-app-tg-ws-proxy-rs</c>; this goes into our patched build first and becomes a pull request only after it works on the router (<c>04-tg-ws-proxy.xml</c> T-RS-PATCHED, T-RS-PR). Settings and the secret live in <c>/etc/config/tg-ws-proxy</c>, which sysupgrade keeps.</statement>
       <rationale>Without it, every upgrade silently removes Telegram access until someone reinstalls by hand. The Rust port is a single static binary with no packages to reinstall (<c>04-tg-ws-proxy.xml</c> D-RUST), so keeping files is enough.</rationale>
       <alternatives>
         <alternative outcome="deferred">
@@ -40,13 +41,7 @@
 
   <design>
     <section id="SEC-APP-FILES" title="tg-ws-proxy files in LuCI and the service">
-      <list>
-        <item><c>/etc/config/tg-ws-proxy</c>: UCI settings (enabled, listen, port, secret, pool_size, cfproxy, h2_media, cfproxy_domain, cfproxy_worker_domain, fake_tls_domain, tcp_fallback, transparent, transparent_port, block_ipv6, dc_ip, verbose).</item>
-        <item><c>/etc/init.d/tg-ws-proxy</c>: procd service that reads UCI, starts the proxy and prints the link (<c>link</c>).</item>
-        <item><c>/www/luci-static/resources/view/tg-ws-proxy.js</c>: the page.</item>
-        <item><c>/usr/share/luci/menu.d/luci-app-tg-ws-proxy.json</c> and <c>/usr/share/rpcd/acl.d/luci-app-tg-ws-proxy.json</c>: menu entry and access rights.</item>
-        <item><c>/lib/upgrade/keep.d/tg-ws-proxy</c>: files kept across sysupgrade.</item>
-      </list>
+      <p>Our own page and service for our port (<c>/etc/config/tg-ws-proxy</c>, <c>/etc/init.d/tg-ws-proxy</c>, <c>view/tg-ws-proxy.js</c>, its menu and ACL files, <c>/lib/upgrade/keep.d/tg-ws-proxy</c>) were removed with the port on 2026-12-10 (<c>04-tg-ws-proxy.xml</c> D-RS). tg-ws-proxy-rs brings its own: <c>/etc/config/tg-ws-proxy-rs</c>, <c>/etc/init.d/tg-ws-proxy-rs</c>, <c>view/tg-ws-proxy-rs/</c>, menu, ACL and ucitrack files, and with patch 0002 <c>/lib/upgrade/keep.d/luci-app-tg-ws-proxy-rs</c>.</p>
     </section>
   </design>
 

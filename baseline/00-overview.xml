@@ -122,6 +122,7 @@
     <ref spec="telegram-transparent" file="05-telegram-transparent.xml"/>
     <ref spec="luci-and-upgrades" file="06-luci-and-upgrades.xml"/>
     <ref spec="vpn" file="08-vpn.xml"/>
+    <ref spec="devices" file="09-devices.xml"/>
   </related>
 
   <sources>

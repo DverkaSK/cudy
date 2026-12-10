@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="devices" version="1" status="draft" updated="2026-12-10">
+  <title>Devices: list, block and per-device speed limits</title>
+  <summary>A top-level "Devices" section in LuCI lists every home device with its kind, name, address, connection, online state, current speed and traffic for today and the month. The owner can cut a device off the internet and set separate download and upload limits from 0.01 MiB/s. Feature spec: <c>specs/002-device-control</c>.</summary>
+
+  <scope>
+    <in>Every device on the home LAN and Wi-Fi: listing, kind guess, names, blocking internet access, download and upload limits, live speed and daily and monthly totals.</in>
+    <in>All internet traffic of a device, including traffic handled by zapret2, tg-ws-proxy-rs and later the VPN.</in>
+    <out>Traffic between two home devices: never blocked or limited.</out>
+    <out>Schedules, parental controls, guest Wi-Fi.</out>
+  </scope>
+
+  <facts>
+    <fact id="F-DEV-SOURCES" status="verified">On the router (2026-12-10) ubus offers <c>hostapd.phy0-ap0</c> (2.4 GHz), <c>hostapd.phy1-ap0</c> (5 GHz), <c>luci-rpc</c> and <c>hotplug.dhcp</c>; DHCP leases are in <c>/tmp/dhcp.leases</c>; OpenWrt's <c>/usr/lib/dnsmasq/dhcp-script.sh</c> forwards every <c>DNSMASQ_*</c> variable to the <c>dhcp</c> hotplug event, so the DHCP vendor class can be recorded.</fact>
+    <fact id="F-DEV-PKGS" status="verified">The 25.12 feed has <c>tc-tiny</c>, <c>tc-full</c>, <c>kmod-sched-core</c>, <c>kmod-sched-flower</c>, <c>kmod-ifb</c>, <c>nlbwmon</c> and <c>conntrack</c>; it has no <c>nft-qos</c> and no <c>luci-app-eqos</c>. <c>tc</c> is not installed yet. Hardware flow offloading is off. Checked 2026-12-10.</fact>
+    <fact id="F-DEV-MENU" status="verified">LuCI's top-level order on the router: Status 10, System 20, Services 40, Network 50. Outline v1.5.1 has no icon for a <c>devices</c> node and draws a letter monogram for it; its 39 icons are Lucide (<c>lucide-static</c> v1.16.0) and the map sits in the installed <c>/www/luci-static/resources/menu-outline.js</c>.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-DEV-PLACE" status="accepted">
+      <statement>"Devices" is its own top-level menu section right after Status (order 15), with the list, blocks, limits and usage on one page. Later per-device switches, such as the VPN allow list (<c>08-vpn.xml</c> R-VPN-ALLOW), go on the same page.</statement>
+      <rationale>The owner's decision (2026-12-10). It is the most used page, and Network → Interfaces → Devices already means the router's own interfaces.</rationale>
+    </decision>
+    <decision id="D-DEV-LOOK" status="accepted">
+      <statement>Follow the people and device views of <c>tickcount/luci-app-dawnline</c> (MIT, by the Outline author): grouped cards with live speed and 7/30-day traffic, and a device page with traffic on the left and an "Internet" switch and limits on the right. Use Outline's CSS variables.</statement>
+      <rationale>The owner chose this look (2026-12-10). The same author as the theme, so it fits without extra styling.</rationale>
+    </decision>
+    <decision id="D-DEV-SHAPE" status="proposed">
+      <statement>Limit with <c>tc</c> HTB on the LAN bridge: <c>br-lan</c> egress for download, an <c>ifb</c> fed from <c>br-lan</c> ingress for upload, one class per limited device chosen by hardware address with <c>flower</c>; devices without a limit bypass the shaper.</statement>
+      <rationale>On <c>br-lan</c> every device-to-internet packet is seen, also those handled by zapret2 and the Telegram TPROXY, and matching by hardware address covers IPv4 and IPv6. Details in <c>specs/002-device-control/research.md</c> R1.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>nftables rate policing.</option>
+          <reason>Drops instead of queueing; TCP at 0.01 MiB/s misses the ±10% target.</reason>
+        </alternative>
+        <alternative outcome="rejected">
+          <option>Shaping on <c>wan</c>.</option>
+          <reason>Misses TPROXY traffic and cannot tell devices apart after NAT.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-DEV-BLOCK" status="proposed">
+      <statement>Block and count in one nftables <c>netdev</c> table on <c>br-lan</c> (ingress and egress): a set of blocked hardware addresses whose non-LAN traffic is dropped both ways, and dynamic sets with byte counters per address and direction.</statement>
+      <rationale>The netdev hooks run before routing, conntrack, zapret2 and TPROXY, so one rule cuts every path and open connections die at once, while the home network stays reachable. Set updates are immediate and do not reload fw4.</rationale>
+      <alternatives>
+        <alternative outcome="rejected">
+          <option>fw4 rules in <c>/etc/config/firewall</c>.</option>
+          <reason>Every change reloads the whole firewall, including zapret2's and the Telegram proxy's rules.</reason>
+        </alternative>
+        <alternative outcome="fallback">
+          <option><c>nlbwmon</c> for traffic totals.</option>
+          <reason>Maintained and in the feed, but counts from conntrack every 30 s with no "today" and no live rate. Kept in case the own collector proves fragile.</reason>
+        </alternative>
+      </alternatives>
+    </decision>
+    <decision id="D-DEV-ICON" status="accepted">
+      <statement>The Devices menu entry uses the Lucide icon <c>monitor-smartphone</c>. Until the theme carries it, <c>luci-app-devicectl</c>'s installer copies the icon into the theme's icon folder and adds <c>devices</c> to the theme's icon map; a pull request to the theme makes that unnecessary.</statement>
+      <rationale>The owner wants a real icon, not a letter (2026-12-10). Same icon set and version as the theme, so it looks native in light and dark mode.</rationale>
+    </decision>
+  </decisions>
+
+  <requirements>
+    <requirement id="R-DEV-NO-OFFLOAD" ears="ubiquitous" priority="must">
+      <statement>Hardware flow offloading shall stay off while device limits or counters are in use.</statement>
+      <acceptance>
+        <criterion><c>uci get firewall.@defaults[0].flow_offloading_hw</c> is unset or 0.</criterion>
+      </acceptance>
+    </requirement>
+    <requirement id="R-DEV-UNLIMITED-FAST" ears="ubiquitous" priority="must">
+      <statement>A device without a limit shall reach the same download speed with the feature on as with it off, within 5%.</statement>
+    </requirement>
+  </requirements>
+
+  <risks>
+    <risk id="RK-DEV-CPU" likelihood="low">
+      <description>Per-packet counting in the netdev hooks costs CPU at high speeds and may lower the gigabit maximum.</description>
+      <mitigation>Measure with and without the table (quickstart step 6); if the loss is over 5%, count only in the minute collector from conntrack or switch to nlbwmon.</mitigation>
+    </risk>
+    <risk id="RK-DEV-RANDOM-MAC" likelihood="medium">
+      <description>Phones with a random hardware address per network may change it, so the device shows up as new and loses its name, block and limit.</description>
+      <mitigation>Mark random addresses in the list; Android and iOS keep one random address per network unless set otherwise, so this is rare at home.</mitigation>
+    </risk>
+  </risks>
+
+  <tasks>
+    <task id="T-DEV-PLAN" status="done">Spec and technical plan in <c>specs/002-device-control</c>.</task>
+    <task id="T-DEV-BUILD" status="todo" depends="T-DEV-PLAN">Build <c>luci-app-devicectl</c> per the plan and install it on the router.</task>
+    <task id="T-DEV-CHECK" status="todo" depends="T-DEV-BUILD">Run <c>specs/002-device-control/quickstart.md</c> on the router.</task>
+    <task id="T-DEV-THEME-ICON" status="todo">Offer a pull request to luci-theme-outline that adds <c>monitor-smartphone.svg</c> and maps <c>devices</c> to it (D-DEV-ICON); show it to the owner before sending, and drop the local patch once a release has it.</task>
+  </tasks>
+
+  <related>
+    <ref spec="overview" file="00-overview.xml"/>
+    <ref spec="zapret2" file="02-zapret2.xml"/>
+    <ref spec="telegram-transparent" file="05-telegram-transparent.xml"/>
+    <ref spec="luci-and-upgrades" file="06-luci-and-upgrades.xml"/>
+    <ref spec="vpn" file="08-vpn.xml"/>
+  </related>
+</spec>
