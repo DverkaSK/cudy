@@ -1,0 +1,55 @@
+#!/usr/bin/ucode -S
+// Delete old lines from log files that services keep on flash, so they never
+// pile up. Run hourly by cron (installed by luci-app-svcpanel).
+// Settings: /etc/config/svcpanel, section logs: days (keep this many days),
+// lines (and at most this many lines per file).
+//   svcpanel-logclean        clean now
+//   svcpanel-logclean -n     only report what would be removed
+
+'use strict';
+
+import { readfile, writefile, stat } from 'fs';
+import { cursor } from 'uci';
+
+const c = cursor();
+const DAYS = max(1, min(90, +(c.get('svcpanel', 'logs', 'days') ?? 3)));
+const LINES = max(100, min(100000, +(c.get('svcpanel', 'logs', 'lines') ?? 2000)));
+const DRY = ARGV[0] == '-n';
+
+/* files and how to read the date at the start of a line */
+const FILES = [
+	/* zapret2 auto list debug log: "10.12.2026 19:25:05 : host : ..." */
+	{ path: '/opt/zapret2/ipset/zapret-hosts-auto-debug.log',
+	  date: (l) => {
+		const m = match(l, /^([0-9]{2})\.([0-9]{2})\.([0-9]{4}) ([0-9]{2}):([0-9]{2}):([0-9]{2})/);
+		return m ? timelocal({ year: +m[3], mon: +m[2], mday: +m[1], hour: +m[4], min: +m[5], sec: +m[6] }) : null;
+	  } }
+];
+
+const cutoff = time() - DAYS * 86400;
+
+for (let f in FILES) {
+	const st = stat(f.path);
+	if (!st || st.type != 'file')
+		continue;
+	const all = filter(split(readfile(f.path) ?? '', '\n'), (l) => length(l));
+	/* keep lines newer than the cutoff; a line without a date keeps the date of the one before */
+	let keep = [], last = null;
+	for (let l in all) {
+		const t = f.date(l) ?? last;
+		last = t;
+		if (t == null || t >= cutoff)
+			push(keep, l);
+	}
+	if (length(keep) > LINES)
+		keep = slice(keep, -LINES);
+	const removed = length(all) - length(keep);
+	if (!removed)
+		continue;
+	printf('%s: %d of %d lines removed (older than %d days or over %d lines)\n', f.path, removed, length(all), DAYS, LINES);
+	if (DRY)
+		continue;
+	/* rewrite the same file (same inode, owner and mode): the service may
+	   hold it open and keeps appending to it */
+	writefile(f.path, length(keep) ? join('\n', keep) + '\n' : '');
+}

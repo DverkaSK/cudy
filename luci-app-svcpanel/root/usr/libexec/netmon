@@ -1,0 +1,29 @@
+#!/usr/bin/ucode -S
+// netmon helper: netmon loop | round | status
+// loop: one monitoring round every `interval` seconds (run by procd).
+
+'use strict';
+
+import { round, status, config } from 'svcpanel.netmon';
+
+const cmd = ARGV[0];
+if (cmd == 'loop') {
+	/* stop at once when procd asks, instead of being killed mid-check */
+	signal('SIGTERM', () => exit(0));
+	system(`logger -t netmon 'started: checks every ${config().interval} s'`);
+	while (true) {
+		const t = time();
+		round();
+		const wait = config().interval - (time() - t);
+		if (wait > 0)
+			system(`sleep ${wait}`);
+	}
+}
+else if (cmd == 'round')
+	printf('%.J\n', round());
+else if (cmd == 'status')
+	printf('%.J\n', status());
+else {
+	warn('usage: netmon loop | round | status\n');
+	exit(2);
+}

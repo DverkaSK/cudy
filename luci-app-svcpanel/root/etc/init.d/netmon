@@ -1,0 +1,56 @@
+#!/bin/sh /etc/rc.common
+# Internet monitor: stage checks every 30 s and a rolling WAN traffic dump
+# (luci-app-svcpanel, specs/003-services-panel).
+
+START=96
+STOP=10
+USE_PROCD=1
+
+RUN=/tmp/netmon
+SAVE=/etc/netmon
+
+start_service() {
+	config_load netmon
+	local capture iface snaplen files mb
+	config_get capture main capture 1
+	config_get iface main capture_iface wan
+	config_get snaplen main snaplen 256
+	config_get files main ring_files 6
+	config_get mb main ring_mb 8
+
+	mkdir -p "$RUN/ring" "$RUN/incidents" "$RUN/export" "$SAVE"
+	chmod 700 "$RUN" "$SAVE"
+	[ -f "$RUN/state.json" ] || [ ! -f "$SAVE/state.json" ] || cp "$SAVE/state.json" "$RUN/state.json"
+
+	procd_open_instance checks
+	procd_set_param command /usr/libexec/netmon loop
+	procd_set_param respawn 3600 5 0
+	procd_close_instance
+
+	if [ "$capture" = 1 ] && command -v tcpdump >/dev/null; then
+		# keep the dump across restarts; start over only when the packet size
+		# changes, since one merged pcap has one snaplen
+		if [ "$(cat "$RUN/ring/.snaplen" 2>/dev/null)" != "$snaplen" ]; then
+			rm -f "$RUN"/ring/*
+			echo "$snaplen" > "$RUN/ring/.snaplen"
+		fi
+		# tcpdump starts its ring at file 0 again and truncates it: keep the
+		# previous run's files under another name (netmon trims them to the limit)
+		for f in "$RUN"/ring/"$iface".pcap*; do
+			[ -f "$f" ] && mv "$f" "$RUN/ring/old-$(date +%s)-${f##*/}"
+		done
+		procd_open_instance capture
+		procd_set_param command tcpdump -i "$iface" -n -U -Z root -s "$snaplen" -C "$mb" -W "$files" -w "$RUN/ring/$iface.pcap"
+		procd_set_param respawn 3600 5 0
+		procd_close_instance
+	fi
+}
+
+stop_service() {
+	[ -f "$RUN/state.json" ] && cp "$RUN/state.json" "$SAVE/state.json"
+	return 0
+}
+
+service_triggers() {
+	procd_add_reload_trigger netmon
+}

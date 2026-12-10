@@ -1,0 +1,13 @@
+{
+	"id": "zapret2",
+	"order": 10,
+	"name": "zapret2",
+	"title": "DPI bypass",
+	"description": "Opens blocked sites (YouTube, Discord) by changing how the router sends the first packets.",
+	"icon": "shield",
+	"init": "zapret2",
+	"page": "admin/services/svc-zapret2",
+	"log_tags": [ "zapret2", "nfqws2" ],
+	"log_files": [ "/opt/zapret2/ipset/zapret-hosts-auto-debug.log" ],
+	"off_warning": "Blocked sites (YouTube, Discord and the rest of the list) stop opening until you switch it on again."
+}

@@ -1,0 +1,12 @@
+{
+	"id": "tg-ws-proxy-rs",
+	"order": 20,
+	"name": "tg-ws-proxy-rs",
+	"title": "Telegram proxy",
+	"description": "Carries Telegram chats and media of every home device through WebSocket, so Telegram works without a VPN.",
+	"icon": "send",
+	"init": "tg-ws-proxy-rs",
+	"page": "admin/services/tg-ws-proxy-rs",
+	"log_tags": [ "tg-ws-proxy-rs" ],
+	"off_warning": "Telegram on home devices goes direct again: chats may hang on \"Connecting\" until you switch it on."
+}

@@ -159,5 +159,6 @@ Open the Services dropdown: the same page is listed there.
   outage recorder are later additions to this page, not part of this feature.
 - A feature's detailed settings stay on its own page; the panel only switches and shows state.
 - The look follows the owner's "cheat client" wording: a compact grid of tiles with switches, in the admin's
-  current theme (Outline).
+  current theme (Outline). On 2026-12-10 the owner set it more precisely: cards like Dawnline's (as on the Devices
+  page), the theme's own switch, the card opening the service's usual page, and a log window fitted into that page.
 - One owner uses the admin; there are no per-user permissions.

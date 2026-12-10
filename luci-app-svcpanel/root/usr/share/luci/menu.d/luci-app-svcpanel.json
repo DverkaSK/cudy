@@ -1,0 +1,44 @@
+{
+	"admin/services/overview": {
+		"title": "Overview",
+		"order": 1,
+		"action": {
+			"type": "view",
+			"path": "svcpanel/overview"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-svcpanel"
+			]
+		}
+	},
+	"admin/services/svc-zapret2": {
+		"title": "zapret2",
+		"order": 2,
+		"action": {
+			"type": "view",
+			"path": "svcpanel/zapret2"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-svcpanel"
+			],
+			"fs": {
+				"/etc/init.d/zapret2": "executable"
+			}
+		}
+	},
+	"admin/services/svc-netmon": {
+		"title": "netmon",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "svcpanel/netmon"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-svcpanel"
+			]
+		}
+	}
+}

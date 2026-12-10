@@ -1,0 +1,5 @@
+config logs 'logs'
+	# log files kept on flash (zapret2's auto list log) are cleaned hourly:
+	# lines older than this many days go, and at most this many lines stay
+	option days '3'
+	option lines '2000'

@@ -1,0 +1,15 @@
+config netmon 'main'
+	option enabled '1'
+	# seconds between checks
+	option interval '30'
+	# rolling dump of WAN traffic in RAM: ring_files x ring_mb MiB,
+	# snaplen bytes of each packet (headers and TLS handshakes; 65535 = everything)
+	option capture '1'
+	option capture_iface 'wan'
+	option snaplen '256'
+	option ring_files '4'
+	option ring_mb '4'
+	option ping_hosts '1.1.1.1 8.8.8.8 77.88.8.8'
+	option dns_name 'ya.ru'
+	option web_url 'https://ya.ru/'
+	option bypass_url 'https://www.youtube.com/'

@@ -1,0 +1,160 @@
+/* luci-app-svcpanel. Pages use LuCI's own markup (cbi-map, cbi-section,
+   cbi-value, cbi-checkbox, label, table), so the theme draws them. This file
+   only adds what LuCI has no markup for: the service cards (after
+   luci-app-dawnline's people view, like the Devices page), the stage chain,
+   the 24-hour timeline and the log window. Colours come from the Outline
+   theme's variables, with fallbacks for other themes. */
+
+.sp-root {
+	--sp-surface: var(--panel-bg, var(--surface, #fff));
+	--sp-border: var(--border, rgba(127, 127, 127, .25));
+	--sp-accent: var(--accent, #2563eb);
+	--sp-muted: var(--muted-foreground, #6b7280);
+	--sp-ok: var(--success, #16a34a);
+	--sp-warn: var(--warning, #d97706);
+	--sp-bad: var(--danger, #dc2626);
+	--sp-radius: var(--radius-2xl, 16px);
+	--sp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.sp-muted { color: var(--sp-muted); }
+.sp-on-text { color: var(--sp-ok); }
+.sp-off-text { color: var(--sp-muted); }
+.sp-warn-text { color: var(--sp-warn); }
+.sp-busy-text { color: var(--sp-accent); }
+
+/* ---- cards (after luci-app-dawnline's people view) ---- */
+
+.sp-bad-text { color: var(--sp-bad); }
+.sp-summary { color: var(--sp-muted); margin: -.25rem 0 1.25rem; }
+.sp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+@media (max-width: 1100px) { .sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .sp-grid { grid-template-columns: 1fr; } }
+
+.sp-card {
+	display: flex; flex-direction: column; gap: .4rem; cursor: pointer; padding: .4rem;
+	background: var(--sp-surface); color: inherit;
+	border: 1px solid var(--sp-border); border-radius: 22px;
+	transition: border-color .15s;
+}
+.sp-card:hover { border-color: color-mix(in srgb, var(--sp-muted) 45%, transparent); }
+.sp-card:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
+
+.sp-card-head { display: flex; gap: .7rem; align-items: center; padding: .55rem .6rem .45rem; }
+.sp-card-title { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: .1rem; }
+.sp-card-title strong { font-weight: 500; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-card-title small { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-card-head .cbi-checkbox { flex: none; }
+
+/* the round mark: an outline icon in a ring, like Dawnline's initials */
+.sp-icon {
+	display: inline-flex; align-items: center; justify-content: center; flex: none;
+	width: 2.2rem; height: 2.2rem; border-radius: 50%;
+	border: 1.5px solid color-mix(in srgb, var(--sp-accent) 70%, transparent); color: var(--sp-accent);
+}
+.sp-icon svg { width: 1.05rem; height: 1.05rem; }
+.sp-icon.is-off { border-color: var(--sp-border); color: var(--sp-muted); }
+.sp-icon.is-failed { border-color: var(--sp-bad); color: var(--sp-bad); }
+
+/* inset blocks inside the card */
+.sp-inset {
+	border-radius: 16px; padding: .7rem .8rem;
+	background: color-mix(in srgb, var(--sp-muted) 9%, transparent);
+}
+.sp-inset small { display: block; color: var(--sp-muted); font-size: .8rem; }
+.sp-now strong { display: block; font-weight: 500; font-size: 1rem; margin-top: .1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-now .sp-note { margin-top: .15rem; }
+.sp-usage { display: flex; gap: 1.75rem; }
+.sp-usage span { display: block; font-variant-numeric: tabular-nums; margin-top: .1rem; }
+.sp-off { color: var(--sp-muted); font-size: .85rem; }
+.sp-card.is-off .sp-card-title strong { color: var(--sp-muted); }
+
+/* ---- feature pages ---- */
+
+.sp-root .cbi-section + .cbi-section { margin-top: 1.5rem; }
+.sp-code, .sp-code-line { font-family: var(--sp-mono); font-size: .8rem; }
+.sp-code { width: 100%; }
+.sp-code-line { display: block; margin-top: .3rem; overflow-wrap: anywhere; opacity: .85; }
+.sp-strategy .cbi-value-title .label { margin-left: .35rem; }
+.sp-test .table { margin: 0; }
+.sp-banner { margin-bottom: .75rem; }
+.sp-banner strong { display: block; }
+
+/* stage chain */
+.sp-chain { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
+@media (max-width: 900px) { .sp-chain { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sp-stage {
+	display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: .5rem;
+	padding: .5rem .6rem; border-radius: 12px; border: 1px solid var(--sp-border); font-size: .85rem;
+}
+.sp-stage-n {
+	grid-row: span 2; align-self: center; display: inline-flex; align-items: center; justify-content: center;
+	width: 1.5rem; height: 1.5rem; border-radius: 50%; font-size: .75rem; font-weight: 600; color: #fff; background: var(--sp-muted);
+}
+.sp-stage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-stage small { color: var(--sp-muted); }
+.sp-stage.ok .sp-stage-n { background: var(--sp-ok); }
+.sp-stage.bad { border-color: var(--sp-bad); }
+.sp-stage.bad .sp-stage-n { background: var(--sp-bad); }
+.sp-stage.bad small { color: var(--sp-bad); }
+.sp-stage.skip { opacity: .55; }
+
+/* timeline */
+.sp-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .8rem; color: var(--sp-muted); margin-bottom: .6rem; }
+.sp-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.sp-tl { display: flex; flex-direction: column; gap: 3px; }
+.sp-tl-row { display: grid; grid-template-columns: 9rem 1fr; gap: .5rem; align-items: center; }
+.sp-tl-name { font-size: .8rem; color: var(--sp-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-tl-cells { display: grid; grid-template-columns: repeat(96, minmax(0, 1fr)); gap: 1px; }
+.sp-tl-cell { display: inline-block; height: 14px; min-width: 2px; border-radius: 2px; background: var(--sp-border); }
+.sp-legend .sp-tl-cell { width: 12px; }
+.sp-tl-cell.ok { background: var(--sp-ok); }
+.sp-tl-cell.warn { background: var(--sp-warn); }
+.sp-tl-cell.bad { background: var(--sp-bad); }
+.sp-tl-cell.skip { background: repeating-linear-gradient(135deg, var(--sp-border) 0 2px, transparent 2px 4px); }
+.sp-tl-cell:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 1px; }
+.sp-tl-axis { display: flex; justify-content: space-between; margin-left: 9.5rem; font-size: .75rem; color: var(--sp-muted); margin-top: .3rem; }
+.sp-tl-tip { font-size: .8rem; color: var(--sp-muted); margin-top: .5rem; min-height: 1.2em; }
+@media (max-width: 680px) {
+	.sp-tl-row { grid-template-columns: 1fr; gap: 2px; }
+	.sp-tl-axis { margin-left: 0; }
+	.sp-tl-cell { height: 10px; }
+}
+@media (max-width: 680px) {
+	.sp-incidents tr.table-titles { display: none; }
+	.sp-incidents tr, .sp-incidents td { display: block; }
+	.sp-incidents tr { padding: .4rem 0; }
+}
+
+/* ---- log window ---- */
+
+.sp-logsection .cbi-tabmenu { margin-bottom: .5rem; }
+.sp-logsection > .cbi-value-description, .sp-logsection > .cbi-section-descr { margin-bottom: .75rem; }
+.sp-logview { border: 1px solid var(--sp-border); border-radius: var(--sp-radius); overflow: hidden; background: var(--sp-surface); }
+.sp-logtools {
+	display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+	padding: .6rem .75rem; border-bottom: 1px solid var(--sp-border);
+}
+.sp-logtools .cbi-input-text { flex: 1 1 14rem; min-width: 10rem; }
+.sp-logtools .cbi-input-select { flex: 0 0 auto; width: auto; }
+.sp-live { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; cursor: pointer; }
+.sp-count { margin-left: auto; font-size: .8rem; color: var(--sp-muted); }
+.sp-log {
+	margin: 0; padding: .6rem .75rem; max-height: 26rem; min-height: 8rem; overflow: auto;
+	font-family: var(--sp-mono); font-size: .75rem; line-height: 1.55; white-space: pre; background: transparent; border: 0;
+}
+.sp-log:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: -2px; }
+.sp-line.lv-error { color: var(--sp-bad); }
+.sp-line.lv-warn { color: var(--sp-warn); }
+.sp-line.lv-debug { color: var(--sp-muted); }
+.sp-empty { color: var(--sp-muted); font-family: inherit; }
+@media (max-width: 680px) {
+	.sp-count { margin-left: 0; width: 100%; }
+	.sp-log { max-height: 20rem; }
+}
+
+/* a row's value: text, labels and buttons kept on one line, wrapping on narrow screens */
+.sp-field { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; min-width: 0; }
+.sp-field:empty { display: none; }
+.sp-strategy .sp-field, .sp-root .cbi-value-field > .sp-field:has(> .cbi-checkbox:only-child) { justify-content: flex-end; }
+@media (max-width: 680px) { .sp-field { justify-content: flex-start; } }

@@ -1,0 +1,19 @@
+{
+	"luci-app-svcpanel": {
+		"description": "Services panel and internet monitor",
+		"read": {
+			"ubus": {
+				"luci.svcpanel": [ "states", "logs", "z2_get", "nm_status", "nm_history" ]
+			},
+			"file": {
+				"/tmp/netmon/export/*": [ "read" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.svcpanel": [ "toggle", "restart", "z2_apply", "z2_revert", "z2_test", "nm_check", "nm_export", "nm_set" ]
+			},
+			"uci": [ "netmon" ]
+		}
+	}
+}

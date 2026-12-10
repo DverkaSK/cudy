@@ -1,0 +1,12 @@
+{
+	"id": "netmon",
+	"order": 30,
+	"name": "netmon",
+	"title": "netmon",
+	"description": "Checks the internet stage by stage every 30 s and keeps a rolling traffic dump for failures.",
+	"icon": "activity",
+	"init": "netmon",
+	"page": "admin/services/svc-netmon",
+	"log_tags": [ "netmon" ],
+	"off_warning": "Failures are no longer recorded and the traffic dump stops."
+}

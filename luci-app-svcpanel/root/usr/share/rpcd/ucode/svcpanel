@@ -1,0 +1,111 @@
+// luci-app-svcpanel: rpcd object "luci.svcpanel" (specs/003-services-panel)
+
+'use strict';
+
+import { cursor } from 'uci';
+import { states, toggle, restart, logs, find } from 'svcpanel.features';
+import * as z2 from 'svcpanel.zapret2';
+import * as nm from 'svcpanel.netmon';
+
+function fail(code, message) {
+	return { error: code, message: message ?? code };
+}
+
+const TG_KEYS = {
+	log_level: [ 'error', 'warn', 'info', 'debug' ],
+	pool_size: 'int:1:16',
+	cf_priority: 'bool',
+	cf_balance: 'bool',
+	default_domains: 'bool'
+};
+
+function tg_valid(k, v) {
+	const rule = TG_KEYS[k];
+	if (type(rule) == 'array')
+		return index(rule, v) >= 0;
+	if (rule == 'bool')
+		return v == '0' || v == '1';
+	const m = match(rule, /^int:([0-9]+):([0-9]+)$/);
+	return m && match(v, /^[0-9]+$/) && +v >= +m[1] && +v <= +m[2];
+}
+
+const methods = {
+	states: { call: () => states() },
+
+	toggle: {
+		args: { id: '', on: false },
+		call: function(req) {
+			if (!find(req.args.id))
+				return fail('unknown_feature');
+			const err = toggle(req.args.id, !!req.args.on);
+			return err ? fail('toggle_failed', err) : { ok: true };
+		}
+	},
+
+	restart: {
+		args: { id: '' },
+		call: function(req) {
+			const err = restart(req.args.id);
+			return err ? fail('restart_failed', err) : { ok: true };
+		}
+	},
+
+	logs: {
+		args: { id: '', lines: 200 },
+		call: function(req) {
+			const r = logs(req.args.id, req.args.lines);
+			return r ?? fail('unknown_feature');
+		}
+	},
+
+	z2_get: { call: () => ({ ...z2.current(), ...z2.presets() }) },
+
+	z2_apply: {
+		args: { id: '', opt: '' },
+		call: function(req) {
+			const err = z2.apply(req.args.id, req.args.opt);
+			return err ? fail('apply_failed', err) : { ok: true, current: z2.current() };
+		}
+	},
+
+	z2_revert: {
+		call: function() {
+			const err = z2.revert();
+			return err ? fail('revert_failed', err) : { ok: true, current: z2.current() };
+		}
+	},
+
+	z2_test: { call: () => ({ results: z2.test() }) },
+
+	nm_status: { call: () => nm.status() },
+
+	nm_history: { call: () => ({ stages: map(nm.STAGES, (s) => s.id), history: nm.history() }) },
+
+	nm_check: { call: () => nm.round() },
+
+	nm_export: {
+		args: { what: '', minutes: 15 },
+		call: function(req) {
+			const r = nm.export_dump(`${req.args.what}`, req.args.minutes);
+			return r.error ? fail('export_failed', r.error) : r;
+		}
+	},
+
+	nm_set: {
+		args: { capture: false, snaplen: 256 },
+		call: function(req) {
+			const a = req.args, c = cursor();
+			if (a.snaplen != null && !(type(a.snaplen) == 'int' && a.snaplen >= 64 && a.snaplen <= 65535))
+				return fail('bad_value', 'snaplen: 64 to 65535');
+			if (a.capture != null)
+				c.set('netmon', 'main', 'capture', a.capture ? '1' : '0');
+			if (a.snaplen != null)
+				c.set('netmon', 'main', 'snaplen', `${a.snaplen}`);
+			c.commit('netmon');
+			system('/etc/init.d/netmon restart >/dev/null 2>&1');
+			return { ok: true };
+		}
+	}
+};
+
+return { 'luci.svcpanel': methods };

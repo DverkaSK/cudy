@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<spec id="services" version="1" status="draft" updated="2026-12-10">
+  <title>Services panel and internet monitor</title>
+  <summary>Clicking "Services" in LuCI opens a panel with a tile and an on/off switch for each feature of this router: zapret2, the Telegram proxy and the internet monitor. zapret2's page switches between HTTPS strategies tested on this ISP and shows its logs; the Telegram proxy's card opens its own settings page, which has its log. The internet monitor checks the path to the internet stage by stage, records failures and keeps a rolling WAN traffic dump to download. Feature spec: <c>specs/003-services-panel</c>; package: <c>luci-app-svcpanel</c>.</summary>
+
+  <scope>
+    <in>Features of this setup: zapret2, tg-ws-proxy-rs, the internet monitor, later the VPN.</in>
+    <in>Internet checks from the router and a dump of the WAN port.</in>
+    <out>Core services (dnsmasq, firewall, network, dropbear, uhttpd): never on the panel.</out>
+    <out>Traffic between home devices: not in the dump.</out>
+  </scope>
+
+  <facts>
+    <fact id="F-SVC-MENU" status="verified">In the Outline top bar a click on a section with children only opens its dropdown (<c>sidebar-outline.js</c>, accordion handler). The installer adds one guard so that a click on "Services" follows its link to the overview on the desktop top bar; hovering still opens the dropdown and the phone drawer is unchanged. Checked with Playwright on 2026-12-10.</fact>
+    <fact id="F-SVC-ZAPRET-STOP" status="verified"><c>/etc/init.d/zapret2 stop</c> removes every queue rule but keeps the table <c>inet zapret2</c> with its address sets for a fast start; no packet goes to nfqws2 while it is off. Checked 2026-12-10.</fact>
+    <fact id="F-SVC-ROUTER-ZAPRET" status="verified">The router's own HTTPS requests pass zapret2's postrouting hook like the devices' ones, so a check from the router shows whether a strategy opens a blocked site (blockcheck2 relies on the same).</fact>
+    <fact id="F-SVC-TG-CHECK" status="verified">From the router <c>kwsN.web.telegram.org</c> does not answer through DNS; tg-ws-proxy-rs reaches it at the address of its <c>dc_ip</c> option. The monitor checks Telegram the same way (<c>curl --resolve</c>), 0.25–0.4 s on 2026-12-10.</fact>
+    <fact id="F-SVC-CAPTURE-COST" status="verified">With <c>tcpdump-mini</c> recording the WAN port (256 bytes a packet) a download ran at 10.5–10.9 MiB/s, as without it; the router's CPU stayed about 75% idle. 48 MiB of ring held minutes of normal use and about half a minute of a full-speed download. The owner found that too much RAM (2026-12-10); the default is now 16 MiB (4 × 4 MiB), downloads are deleted after 2 minutes and three failure dumps are kept.</fact>
+  </facts>
+
+  <decisions>
+    <decision id="D-SVC-PANEL" status="accepted">
+      <statement>One package, <c>luci-app-svcpanel</c>: a Services overview with cards described by JSON files in <c>/usr/share/svcpanel/features.d/</c>, pages for zapret2 and the monitor, and an rpcd object <c>luci.svcpanel</c>. The Telegram proxy's card opens its own LuCI page (<c>admin/services/tg-ws-proxy-rs</c>). Cards follow luci-app-dawnline's people view, like the Devices page; the pages use LuCI's own markup (sections, rows, the theme's switch, labels, tables), so the theme draws them like its other pages, and end with a log window (filter, live updates, newest line last). A switch enables and starts, or stops and disables, the feature's init script, so the choice survives reboots.</statement>
+      <rationale>The owner's request (2026-12-10): a "cheat client" panel of switches; zapret2 and the Telegram proxy with strategy choice and logs.</rationale>
+    </decision>
+    <decision id="D-SVC-STRATEGIES" status="accepted">
+      <statement>zapret2's page offers the HTTPS strategies that blockcheck2 reported as working on this ISP, plus a custom editor. Applying one rewrites the <c>--filter-tcp=443</c> line of <c>NFQWS2_OPT</c>, keeps the old config in <c>config.svcpanel-prev</c> and rolls back by itself if nfqws2 does not start.</statement>
+      <rationale>Changing the strategy is the usual fix when the ISP changes its DPI (02-zapret2.xml RK on DPI changes), and must not leave zapret2 down.</rationale>
+    </decision>
+    <decision id="D-SVC-MONITOR" status="accepted">
+      <statement>The monitor checks ten stages every 30 s: home network, cable, ISP address, ISP gateway, internet by IP, ISP DNS, router DNS, websites, blocked sites (through zapret2), Telegram (as the proxy connects). The first failing stage names the failure. Failures are kept on flash; a rolling dump of the WAN port in RAM gives each failure a pcap from 5 minutes before it until recovery or 2 minutes after.</statement>
+      <rationale>The owner wants to see where the internet fails and to download a full traffic dump (2026-12-10).</rationale>
+    </decision>
+    <decision id="D-SVC-LOGS" status="accepted">
+      <statement>Logs never pile up. Rings in RAM already bound themselves: the system log (128 KiB), netmon's 24-hour history, its 16 MiB dump ring, 3 failure dumps, and downloads deleted after 2 minutes. Files that services keep on flash are cleaned hourly by cron (<c>svcpanel-logclean</c>): lines older than 3 days go, and at most 2000 lines stay (<c>/etc/config/svcpanel</c>). Today that covers zapret2's auto list log, which had grown to 197 KB in a day with no limit.</statement>
+      <rationale>The owner: "нужно автоудаление логов раз в какое то время … копиться у меня они не должны" (2026-12-10).</rationale>
+    </decision>
+  </decisions>
+
+  <tasks>
+    <task id="T-SVC-BUILD" status="done">Build and install <c>luci-app-svcpanel</c>; Playwright tests in <c>luci-app-svcpanel/tests/ui</c> (layout in dark/light × desktop/phone; switching, strategy change and rollback, logs, a simulated failure with its dump) pass on 2026-12-10.</task>
+    <task id="T-SVC-THEME" status="todo">Offer the Services click behaviour (F-SVC-MENU) and the Devices icon to luci-theme-outline upstream; show the pull request to the owner first.</task>
+    <task id="T-SVC-VPN" status="todo" depends="T-SVC-BUILD">Add a VPN tile once the VPN is set up (08-vpn.xml).</task>
+  </tasks>
+
+  <related>
+    <ref spec="zapret2" file="02-zapret2.xml"/>
+    <ref spec="tg-ws-proxy" file="04-tg-ws-proxy.xml"/>
+    <ref spec="luci-and-upgrades" file="06-luci-and-upgrades.xml"/>
+    <ref spec="ideas" file="07-ideas.xml"/>
+    <ref spec="vpn" file="08-vpn.xml"/>
+    <ref spec="devices" file="09-devices.xml"/>
+  </related>
+</spec>

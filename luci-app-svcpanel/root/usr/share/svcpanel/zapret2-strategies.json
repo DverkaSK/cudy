@@ -1,0 +1,24 @@
+{
+	"note": "HTTPS strategies for the --filter-tcp=443 profile. Every one was reported AVAILABLE by blockcheck2.sh on this router and ISP on 2026-12-10 (googlevideo.com, TLS 1.2).",
+	"strategies": [
+		{ "id": "multisplit-seqovl", "name": "Split with overlap",
+		  "description": "Splits the ClientHello after byte 10 and in the middle of the domain; the first part overlaps by one byte. No fake packets.",
+		  "tls": "--payload=tls_client_hello --lua-desync=multisplit:pos=10,midsld:seqovl=1" },
+		{ "id": "multidisorder", "name": "Split, reverse order",
+		  "description": "Splits after byte 1 and in the middle of the domain and sends the parts in reverse order.",
+		  "tls": "--payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld" },
+		{ "id": "disorder-seqovl", "name": "Reverse order with overlap",
+		  "description": "Splits after byte 2 and in the middle of the domain, reverse order, the first part overlaps by one byte.",
+		  "tls": "--payload=tls_client_hello --lua-desync=multidisorder:pos=2,midsld:seqovl=1" },
+		{ "id": "fake-md5-tlsmod", "name": "Fake ClientHello (MD5)",
+		  "description": "Sends a randomised fake ClientHello marked with a TCP MD5 option that servers drop, then the real one unchanged.",
+		  "tls": "--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid,padencap:repeats=1" },
+		{ "id": "zapret-default", "name": "zapret2 default",
+		  "description": "The upstream default: a fake ClientHello (MD5, shifted sequence), then the real one split and reversed.",
+		  "tls": "--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tcp_seq=-10000 --lua-desync=multidisorder:pos=1,midsld" },
+		{ "id": "tcpseg", "name": "TCP segments",
+		  "description": "Cuts the ClientHello into TCP segments at the start and the middle of the domain with random IP ids.",
+		  "tls": "--payload=tls_client_hello --lua-desync=tcpseg:pos=0,midsld:ip_id=rnd:repeats=1" }
+	],
+	"test_hosts": [ "www.youtube.com", "rr3---sn-ug5onuxaxjvh-n8v6.googlevideo.com", "discord.com", "ya.ru" ]
+}
