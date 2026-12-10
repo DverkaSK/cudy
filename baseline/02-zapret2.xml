@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="zapret2" version="1" status="agreed" updated="2026-12-09">
+<spec id="zapret2" version="2" status="agreed" updated="2026-12-10">
   <title>zapret2: DPI bypass on the router</title>
   <summary>zapret2 runs on the router and changes the first packets of each connection so that ISP DPI misreads them while the real server does not. It is set up in autohostlist mode: known blocked services sit in a fixed list, and other sites are added automatically once they show signs of blocking.</summary>
 
@@ -19,6 +19,14 @@
     <fact id="F-AUTO" status="verified" sources="S-Z"><c>lua/zapret-auto.lua</c> has orchestrators. <c>circular</c> rotates to the next strategy for a host when it detects failures (RST, retransmissions, an ISP redirect).</fact>
     <fact id="F-OBFS" status="verified" sources="S-Z"><c>lua/zapret-obfs.lua</c> has obfuscators that need zapret2 at both ends: <c>wgobfs</c> encrypts WireGuard handshakes, <c>udp2icmp</c> carries UDP inside ICMP, plus <c>synhide</c> and <c>ippxor</c>.</fact>
     <fact id="F-BLOCKCHECK" status="verified" sources="S-Z"><c>blockcheck2.sh</c> tries strategies with curl over HTTP, HTTPS and QUIC. It cannot test MTProto or Discord voice.</fact>
+    <fact id="F-BLOCKCHECK-ISP" status="verified">On this router and ISP, <c>blockcheck2.sh</c> (2026-12-10, googlevideo.com, TLS 1.2) reported these HTTPS strategies AVAILABLE:
+      <c>multisplit:pos=10,midsld:seqovl=1</c> (split with overlap);
+      <c>multidisorder:pos=1,midsld</c>;
+      <c>multidisorder:pos=2,midsld:seqovl=1</c>;
+      <c>fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid,padencap:repeats=1</c>;
+      the <c>config.default</c> one (F-DEFAULT);
+      <c>tcpseg:pos=0,midsld:ip_id=rnd:repeats=1</c>.
+      Each one takes <c>--payload=tls_client_hello</c>. The list, with names and descriptions, ships as <c>luci-app-svcpanel/root/usr/share/svcpanel/zapret2-strategies.json</c>; the zapret2 page of the Services panel switches between them (<c>10-services.xml</c> D-SVC-STRATEGIES). The full blockcheck log was not kept.</fact>
     <fact id="F-SEC" status="verified" sources="S-Z">On Linux, nfqws2 drops root and capabilities and installs a seccomp filter (<c>nfq2/sec.c</c>). <c>winws2</c> lowers its process integrity level on Windows.</fact>
     <fact id="F-FIRST-PACKETS" status="verified" sources="S-Z">The firewall rules queue only the start of each connection to zapret2: <c>NFQWS2_TCP_PKT_OUT=20</c>, <c>NFQWS2_TCP_PKT_IN=10</c>, <c>NFQWS2_UDP_PKT_OUT=5</c>, <c>NFQWS2_UDP_PKT_IN=3</c>, applied as <c>ct original packets 1-N</c> in <c>common/nft.sh</c>. The rest of the flow stays in the kernel. Once every Lua instance of a profile has passed its range, Lua is no longer called for that connection.</fact>
     <fact id="F-OFFLOAD" status="verified" sources="S-Z">The OpenWrt init scripts take flow offloading into account (<c>FLOWOFFLOAD</c> setting; changelog 1.0.7 mentions OpenWrt hardware offload).</fact>
@@ -52,7 +60,7 @@
       </alternatives>
     </decision>
     <decision id="D-STRATEGY" status="accepted">
-      <statement>Start with the <c>config.default</c> strategies plus the Discord voice script. Tune a strategy with <c>blockcheck2.sh</c> only when a listed site stops working.</statement>
+      <statement>Start with the <c>config.default</c> strategies plus the Discord voice script. Tune a strategy with <c>blockcheck2.sh</c> only when a listed site stops working. Since 2026-12-10 the HTTPS profile uses <c>multisplit:pos=10,midsld:seqovl=1</c>, which sends no fake packets; it is one of the strategies in F-BLOCKCHECK-ISP. The HTTP and QUIC profiles keep the defaults. The live HTTPS line of <c>NFQWS2_OPT</c> is <c>--filter-tcp=443 --filter-l7=tls &lt;HOSTLIST&gt; --payload=tls_client_hello --lua-desync=multisplit:pos=10,midsld:seqovl=1 --new</c>.</statement>
       <rationale>The defaults cover the common DPI behaviour. Tuning without a failing case is guesswork.</rationale>
     </decision>
     <decision id="D-TG-STRATEGY" status="proposed">
