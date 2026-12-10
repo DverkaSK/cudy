@@ -1,0 +1,13 @@
+{
+	"admin/devices": {
+		"title": "Devices",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "devicectl/devices"
+		},
+		"depends": {
+			"acl": [ "luci-app-devicectl" ]
+		}
+	}
+}

@@ -6,7 +6,8 @@ Facts gathered on the router (OpenWrt 25.12.6, kernel 6.12.112) on 2026-12-10 un
 
 - **Decision**: shape on the LAN bridge with `tc`: HTB on `br-lan` egress for download, and HTB on an `ifb`
   device fed from `br-lan` ingress for upload. Each limited device gets its own class, chosen by a `flower`
-  filter on its hardware address (`dst_mac` on egress, `src_mac` on ingress). Leaf qdisc `fq_codel`.
+  filter on its hardware address (`dst_mac` on egress, `src_mac` on ingress). The class's leaf is CAKE with
+  `bandwidth <limit> split-gso besteffort`; it does the limiting, and the HTB class itself is not rate-bound.
   Unclassified traffic goes through the HTB root directly (no `default` class), so devices without a limit
   are not shaped at all (FR-012, SC-005).
 - **Rationale**:
@@ -19,8 +20,10 @@ Facts gathered on the router (OpenWrt 25.12.6, kernel 6.12.112) on 2026-12-10 un
   - Traffic between two home devices is bridged between ports and never passes the `br-lan` device queue, so it
     is not limited (spec assumption). Router-to-device traffic (admin page, DNS) is excluded with a filter on the
     LAN prefix before the per-device filters.
-  - HTB handles 0.01 MiB/s (about 84 kbit/s) with an explicit `quantum` and a small `burst`; it is the usual
-    choice in OpenWrt shapers (SQM `simple.qos`, QoS-Ex).
+  - Measured on the router (2026-12-10, see `baseline/09-devices.xml` F-DEV-SHAPE-TEST): an HTB rate with a
+    `fq_codel` leaf gave 0.07 MiB/s for a 0.50 limit and 0.001 for 0.01. With GRO the router forwards
+    superpackets of up to 64 KB; at 84 kbit/s one takes seconds to send, TCP times out and backs off. CAKE's
+    `split-gso` cuts them back into packets: 0.509 for 0.50, 0.0102 for 0.01, 0.200 for 0.20 upload.
 - **Alternatives considered**:
   - nftables `limit rate over … drop`: policing, not shaping; TCP at very low rates oscillates far outside ±10%.
   - Shaping on `wan`: misses TPROXY traffic, which never leaves through `wan` as the device's own flow, and
@@ -30,8 +33,8 @@ Facts gathered on the router (OpenWrt 25.12.6, kernel 6.12.112) on 2026-12-10 un
 - **Constraint**: hardware flow offloading must stay off (it is off now: `firewall.@defaults[0].flow_offloading`
   is unset). Offloaded flows skip the host and so skip the shaper and the counters. Software offloading keeps
   working because it still transmits through the device queue.
-- **Packages**: `kmod-sched-core`, `kmod-sched-flower`, `kmod-ifb`, and `tc-tiny` if it carries `flower` and
-  `htb`, otherwise `tc-full` (all present in the feed; `tc` itself is not installed yet).
+- **Packages**: `kmod-sched-core`, `kmod-sched-flower`, `kmod-sched-cake`, `kmod-ifb` and `tc-tiny`, which
+  carries `htb`, `flower`, `mirred`, `matchall` and `cake` (checked on a test `ifb` device, 2026-12-10).
 
 ## R2. How a block works
 

@@ -1,0 +1,17 @@
+{
+	"luci-app-devicectl": {
+		"description": "Grant access to the Devices page",
+		"read": {
+			"ubus": {
+				"luci.devicectl": [ "list", "counters" ]
+			},
+			"uci": [ "devicectl" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.devicectl": [ "set", "forget" ]
+			},
+			"uci": [ "devicectl" ]
+		}
+	}
+}

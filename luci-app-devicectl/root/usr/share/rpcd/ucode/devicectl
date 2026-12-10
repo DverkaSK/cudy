@@ -1,0 +1,157 @@
+// luci-app-devicectl: rpcd object "luci.devicectl" (specs/002-device-control/contracts/rpc.md)
+
+'use strict';
+
+import { cursor } from 'uci';
+import { devices, read_json, write_json, norm_mac } from 'devicectl.discover';
+import { KINDS } from 'devicectl.kind';
+import { apply_all, read_counters } from 'devicectl.apply';
+import { usage_of, forget as forget_usage } from 'devicectl.usage';
+
+const CONF = 'devicectl';
+
+function fail(code, message) {
+	return { error: code, message: message ?? code };
+}
+
+function find_section(c, mac) {
+	let name = null;
+	c.foreach(CONF, 'device', (s) => {
+		if (norm_mac(s.mac) == mac)
+			name = s['.name'];
+	});
+	return name;
+}
+
+/* Every device's rule from UCI, for apply_all(). */
+function rules(c) {
+	const out = [];
+	c.foreach(CONF, 'device', (s) => {
+		const mac = norm_mac(s.mac);
+		if (mac)
+			push(out, { mac: mac, blocked: s.blocked == '1',
+				limit_down: +(s.limit_down ?? 0) || 0, limit_up: +(s.limit_up ?? 0) || 0 });
+	});
+	return out;
+}
+
+function valid_limit(v) {
+	return v == null || (type(v) == 'int' && v >= 0 && v <= 100000);
+}
+
+function device(mac) {
+	for (let d in devices())
+		if (d.mac == mac)
+			return d;
+	return null;
+}
+
+const methods = {
+	list: {
+		call: function() {
+			const list = devices();
+			const usage = usage_of();
+			for (let d in list)
+				d.usage = usage[d.mac] ?? null;
+			return { devices: list, now: time() };
+		}
+	},
+
+	counters: {
+		call: function() {
+			return { now: time(), dev: read_counters() };
+		}
+	},
+
+	set: {
+		args: { mac: '', name: '', kind: '', blocked: false, limit_down: 0, limit_up: 0 },
+		call: function(req) {
+			const a = req.args;
+			const mac = norm_mac(a.mac);
+			if (!mac)
+				return fail('bad_mac');
+			if (a.name != null && (type(a.name) != 'string' || length(a.name) > 64))
+				return fail('bad_value', 'name: up to 64 characters');
+			if (a.kind != null && a.kind != '' && index(KINDS, a.kind) < 0)
+				return fail('bad_value', 'kind');
+			if (!valid_limit(a.limit_down) || !valid_limit(a.limit_up))
+				return fail('bad_value', 'limit: 0.01 to 1000 MiB/s');
+
+			const c = cursor();
+			c.load(CONF);
+			let s = find_section(c, mac);
+			if (!s) {
+				s = c.add(CONF, 'device');
+				c.set(CONF, s, 'mac', mac);
+			}
+			if (a.name != null) {
+				const name = trim(a.name);
+				if (name == '')
+					c.delete(CONF, s, 'name');
+				else
+					c.set(CONF, s, 'name', name);
+			}
+			if (a.kind != null) {
+				if (a.kind == '')
+					c.delete(CONF, s, 'kind');
+				else
+					c.set(CONF, s, 'kind', a.kind);
+			}
+			if (a.blocked != null)
+				c.set(CONF, s, 'blocked', a.blocked ? '1' : '0');
+			for (let k in [ 'limit_down', 'limit_up' ])
+				if (a[k] != null) {
+					if (a[k] > 0)
+						c.set(CONF, s, k, `${a[k]}`);
+					else
+						c.delete(CONF, s, k);
+				}
+			c.save(CONF);
+
+			/* Apply first; keep the change only if the router took it, so the
+			   page and the router never disagree (contracts/rpc.md). */
+			if (a.blocked != null || a.limit_down != null || a.limit_up != null) {
+				const err = apply_all(rules(c));
+				if (err) {
+					c.revert(CONF);
+					c.load(CONF);
+					apply_all(rules(c));
+					return fail('apply_failed', err);
+				}
+			}
+			c.commit(CONF);
+			return { ok: true, device: device(mac) };
+		}
+	},
+
+	forget: {
+		args: { mac: '' },
+		call: function(req) {
+			const mac = norm_mac(req.args.mac);
+			if (!mac)
+				return fail('bad_mac');
+			const d = device(mac);
+			if (d?.online)
+				return fail('online', 'only offline devices can be removed');
+
+			const c = cursor();
+			c.load(CONF);
+			const s = find_section(c, mac);
+			if (s) {
+				const ruled = c.get(CONF, s, 'blocked') == '1' || c.get(CONF, s, 'limit_down') || c.get(CONF, s, 'limit_up');
+				c.delete(CONF, s);
+				c.save(CONF);
+				c.commit(CONF);
+				if (ruled)
+					apply_all(rules(c));
+			}
+			const seen = read_json('seen.json');
+			delete seen[mac];
+			write_json('seen.json', seen);
+			forget_usage(mac);
+			return { ok: true };
+		}
+	}
+};
+
+return { 'luci.devicectl': methods };

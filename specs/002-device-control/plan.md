@@ -80,7 +80,7 @@ luci-app-devicectl/
 │   ├── etc/hotplug.d/dhcp/50-devicectl           # first/last seen, hostname, vendor class
 │   ├── etc/crontabs snippet (installed by install.sh)  # minute collector, hourly save
 │   ├── lib/upgrade/keep.d/devicectl
-│   ├── usr/share/devicectl/{collect.uc,kind.uc,apply.uc}
+│   ├── usr/share/ucode/devicectl/{kind,discover,nft,tc,collect}.uc  # ucode modules: import "devicectl.kind"
 │   ├── usr/share/rpcd/ucode/devicectl.uc         # contracts/rpc.md
 │   ├── usr/share/rpcd/acl.d/luci-app-devicectl.json
 │   └── usr/share/luci/menu.d/luci-app-devicectl.json

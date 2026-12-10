@@ -1,0 +1,53 @@
+#!/bin/sh /etc/rc.common
+# luci-app-devicectl: applies blocks and speed limits, counts traffic each
+# minute, keeps the device records in /tmp while running and saves them to
+# flash hourly and at stop (specs/002-device-control research R1-R3, R6).
+
+START=95
+STOP=10
+USE_PROCD=1
+EXTRA_COMMANDS="backup"
+EXTRA_HELP="	backup	Save device records and usage to flash now"
+
+RUN=/tmp/devicectl
+SAVE=/etc/devicectl
+
+restore() {
+	mkdir -p "$RUN" "$SAVE"
+	chmod 700 "$RUN"
+	for f in seen.json usage.json; do
+		[ -f "$RUN/$f" ] || [ ! -f "$SAVE/$f" ] || cp "$SAVE/$f" "$RUN/$f"
+	done
+}
+
+backup() {
+	mkdir -p "$SAVE"
+	for f in seen.json usage.json; do
+		[ -f "$RUN/$f" ] && cp "$RUN/$f" "$SAVE/.$f.tmp" && chmod 600 "$SAVE/.$f.tmp" && mv "$SAVE/.$f.tmp" "$SAVE/$f"
+	done
+	return 0
+}
+
+start_service() {
+	restore
+	/usr/libexec/devicectl apply
+	procd_open_instance collector
+	# every minute: count traffic; every hour: save to flash
+	procd_set_param command /bin/sh -c 'n=0; while sleep 60; do /usr/libexec/devicectl collect; n=$((n + 1)); [ $((n % 60)) -eq 0 ] && /etc/init.d/devicectl backup; done'
+	procd_set_param respawn 3600 5 0
+	procd_close_instance
+}
+
+stop_service() {
+	/usr/libexec/devicectl collect
+	backup
+	/usr/libexec/devicectl clear
+}
+
+reload_service() {
+	/usr/libexec/devicectl apply
+}
+
+service_triggers() {
+	procd_add_reload_trigger devicectl
+}

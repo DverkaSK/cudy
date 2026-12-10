@@ -1,0 +1,46 @@
+#!/usr/bin/ucode -S
+// luci-app-devicectl helper: devicectl apply | collect | clear
+// apply: rebuild blocks and limits from /etc/config/devicectl (boot, LAN up).
+// collect: add the last minute's traffic to the usage totals.
+
+'use strict';
+
+import { cursor } from 'uci';
+import { apply_all, clear_all } from 'devicectl.apply';
+import { collect } from 'devicectl.usage';
+import { norm_mac } from 'devicectl.discover';
+
+function rules() {
+	const c = cursor(), out = [];
+	if (c.get('devicectl', 'main', 'enabled') == '0')
+		return null;
+	c.foreach('devicectl', 'device', (s) => {
+		const mac = norm_mac(s.mac);
+		if (mac)
+			push(out, { mac: mac, blocked: s.blocked == '1',
+				limit_down: +(s.limit_down ?? 0) || 0, limit_up: +(s.limit_up ?? 0) || 0 });
+	});
+	return out;
+}
+
+const cmd = ARGV[0];
+if (cmd == 'apply') {
+	const r = rules();
+	if (r == null) {
+		clear_all();
+		exit(0);
+	}
+	const err = apply_all(r);
+	if (err) {
+		warn(`devicectl: ${err}\n`);
+		exit(1);
+	}
+}
+else if (cmd == 'collect')
+	collect();
+else if (cmd == 'clear')
+	clear_all();
+else {
+	warn('usage: devicectl apply | collect | clear\n');
+	exit(2);
+}

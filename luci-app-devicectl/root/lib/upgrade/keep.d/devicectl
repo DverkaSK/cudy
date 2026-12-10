@@ -1,0 +1,15 @@
+/etc/config/devicectl
+/etc/devicectl/
+/etc/init.d/devicectl
+/etc/rc.d/*devicectl
+/etc/hotplug.d/dhcp/50-devicectl
+/etc/hotplug.d/iface/50-devicectl
+/usr/libexec/devicectl
+/usr/share/ucode/devicectl/
+/usr/share/rpcd/ucode/devicectl
+/usr/share/rpcd/acl.d/luci-app-devicectl.json
+/usr/share/luci/menu.d/luci-app-devicectl.json
+/www/luci-static/resources/view/devicectl/
+/www/luci-static/resources/devicectl/
+/www/luci-static/outline/icons/monitor-smartphone.svg
+/lib/upgrade/keep.d/devicectl

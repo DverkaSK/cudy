@@ -1,0 +1,4 @@
+#!/bin/sh
+# The LAN bridge was recreated: its nft hooks and tc qdiscs went with it.
+[ "$ACTION" = ifup ] && [ "$INTERFACE" = lan ] || exit 0
+[ -x /usr/libexec/devicectl ] && /usr/libexec/devicectl apply

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Remember when a device was first and last given an address, its hostname and
+# its DHCP vendor class (specs/002-device-control research R4, source 4).
+case "$ACTION" in
+	add|update) ;;
+	*) exit 0 ;;
+esac
+[ -n "$MACADDR" ] || exit 0
+lock /var/lock/devicectl-seen
+ucode -L '/usr/share/ucode/*.uc' -e '
+import { read_json, write_json, norm_mac } from "devicectl.discover";
+const mac = norm_mac(getenv("MACADDR"));
+if (mac) {
+	const seen = read_json("seen.json");
+	const s = seen[mac] ??= {};
+	const now = time();
+	s.first ??= now;
+	s.last = now;
+	const host = getenv("HOSTNAME");
+	if (host && host != "*")
+		s.host = host;
+	const vendor = getenv("DNSMASQ_VENDOR_CLASS");
+	if (vendor)
+		s.vendor = vendor;
+	write_json("seen.json", seen);
+}
+'
+lock -u /var/lock/devicectl-seen
