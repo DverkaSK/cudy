@@ -11,7 +11,8 @@ work is planned.
 
 ## Layout
 
-- `zapret2/zapret-hosts-user.txt`: the zapret2 user hostlist installed on the router (`03-hostlists.xml`)
+- `zapret2/`: link (git submodule) to [bol-van/zapret2](https://github.com/bol-van/zapret2) at v1.0.8, the version installed on the router (`02-zapret2.xml`)
+- `config/zapret2/`: our files for it: the user hostlist installed on the router (`zapret-hosts-user.txt`) and `update-hostlist.sh`, which rebuilds it from its sources (`03-hostlists.xml`)
 - `tg-ws-proxy-rs/`: link (git submodule) to [DverkaSK/tg-ws-proxy-rs](https://github.com/DverkaSK/tg-ws-proxy-rs), branch `cudy-router`: [valnesfjord/tg-ws-proxy-rs](https://github.com/valnesfjord/tg-ws-proxy-rs) v2.8.2, the Telegram proxy the router runs, plus our four fixes as commits. Build it for the router with `tools/build-tg-ws-proxy-rs.sh`. Three of the fixes are offered upstream as [pull request #195](https://github.com/valnesfjord/tg-ws-proxy-rs/pull/195) (`04-tg-ws-proxy.xml` D-RS, T-RS-PR)
 - `luci-theme-outline/`: link (git submodule) to [tickcount/luci-theme-outline](https://github.com/tickcount/luci-theme-outline), the LuCI theme to install after flashing (`06-luci-and-upgrades.xml` D-THEME)
 - `baseline/` holds what is known and decided, as XML checked against `baseline/spec.xsd`:

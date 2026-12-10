@@ -46,7 +46,7 @@
       </alternatives>
     </decision>
     <decision id="D-LIST-REFRESH" status="accepted">
-      <statement>Rebuild the user hostlist from the D-BASE sources every Sunday at 04:40 with <c>zapret2/update-hostlist.sh</c> (router: <c>/opt/zapret2/update-hostlist.sh</c>, cron). Local additions go into <c>zapret-hosts-user-extra.txt</c> and are merged in. A failed download, unexpected content or fewer than 50 domains keeps the current list.</statement>
+      <statement>Rebuild the user hostlist from the D-BASE sources every Sunday at 04:40 with <c>config/zapret2/update-hostlist.sh</c> (router: <c>/opt/zapret2/update-hostlist.sh</c>, cron). Local additions go into <c>zapret-hosts-user-extra.txt</c> and are merged in. A failed download, unexpected content or fewer than 50 domains keeps the current list.</statement>
       <rationale>The sources gain domains over time (new Discord CDNs and so on). A weekly rebuild follows them with no manual step; the checks make a broken upstream harmless. nfqws2 re-reads the file on change, so no restart is needed.</rationale>
       <alternatives>
         <alternative outcome="rejected">
@@ -80,7 +80,7 @@
   </decisions>
 
   <tasks>
-    <task id="T-BUILD-LIST" status="done">Build the user hostlist from Flowseal <c>list-general.txt</c> and itdoginfo <c>Services/{youtube,discord,twitter,meta}.lst</c>, de-duplicated. Commit it to this repo. Done on 2026-12-09: <c>zapret2/zapret-hosts-user.txt</c>, 119 domains, installed on the router.</task>
+    <task id="T-BUILD-LIST" status="done">Build the user hostlist from Flowseal <c>list-general.txt</c> and itdoginfo <c>Services/{youtube,discord,twitter,meta}.lst</c>, de-duplicated. Commit it to this repo. Done on 2026-12-09: <c>config/zapret2/zapret-hosts-user.txt</c>, 119 domains, installed on the router.</task>
     <task id="T-EXCLUDE" status="todo">Start the exclude list with the banks and government sites the household uses.</task>
   </tasks>
 

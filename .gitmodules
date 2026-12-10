@@ -5,3 +5,6 @@
 	path = tg-ws-proxy-rs
 	url = https://github.com/DverkaSK/tg-ws-proxy-rs
 	branch = cudy-router
+[submodule "zapret2"]
+	path = zapret2
+	url = https://github.com/bol-van/zapret2

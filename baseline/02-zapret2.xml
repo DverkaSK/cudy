@@ -135,7 +135,7 @@
 
   <tasks>
     <task id="T-INSTALL" status="done">Install zapret2 on OpenWrt with <c>install_easy.sh</c>, choosing <c>MODE_FILTER=autohostlist</c>.</task>
-    <task id="T-LISTS" status="in-progress" depends="T-INSTALL">Fill the user hostlist and the exclude list per <c>03-hostlists.xml</c>. The user hostlist is installed from <c>zapret2/zapret-hosts-user.txt</c>; the exclude list is still the default.</task>
+    <task id="T-LISTS" status="in-progress" depends="T-INSTALL">Fill the user hostlist and the exclude list per <c>03-hostlists.xml</c>. The user hostlist is installed from <c>config/zapret2/zapret-hosts-user.txt</c>; the exclude list is still the default.</task>
     <task id="T-DISCORD" status="done" depends="T-INSTALL">Enable the <c>50-discord-media</c> custom script. Enabled and its nftables rule is in place; a voice call is still to be tested under T-CHECK.</task>
     <task id="T-CHECK" status="in-progress" depends="T-LISTS T-DISCORD">Check that YouTube, the Discord website and Discord voice work from a LAN device. Compare download speed with zapret2 started and stopped.</task>
   </tasks>
