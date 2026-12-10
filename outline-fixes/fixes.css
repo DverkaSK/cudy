@@ -1,0 +1,12 @@
+/* outline-fixes: small layout fixes for LuCI's own pages in the Outline
+   theme, appended to its main.css by install.sh. Candidates for upstream
+   (tickcount/luci-theme-outline). */
+
+/* Associated Stations (Status → Overview, Network → Wireless): the rate
+   column was squeezed until "Mbit/s" broke apart and the network badge
+   wrapped word by word. Keep each rate line whole and give the badge room;
+   the long host name (IPv4 and IPv6) wraps instead, so the table fits its card. */
+.table.assoclist .tr .td:has(> span > br) { min-width: 8.5rem; overflow-wrap: normal; }
+.table.assoclist .tr .td.nowrap { white-space: normal; min-width: 11rem; }
+.table.assoclist .tr .td.hide-xs, .table.assoclist .tr .td .ifacebadge[data-signal] { white-space: nowrap; }
+.table.assoclist .tr .td:has(> span.hide-xs) { overflow-wrap: anywhere; }
