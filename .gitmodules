@@ -1,6 +1,7 @@
 [submodule "luci-theme-outline"]
 	path = luci-theme-outline
 	url = https://github.com/tickcount/luci-theme-outline
-[submodule "tg-ws-proxy-rs/upstream"]
-	path = tg-ws-proxy-rs/upstream
-	url = https://github.com/valnesfjord/tg-ws-proxy-rs
+[submodule "tg-ws-proxy-rs"]
+	path = tg-ws-proxy-rs
+	url = https://github.com/DverkaSK/tg-ws-proxy-rs
+	branch = cudy-router

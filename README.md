@@ -12,7 +12,7 @@ work is planned.
 ## Layout
 
 - `zapret2/zapret-hosts-user.txt`: the zapret2 user hostlist installed on the router (`03-hostlists.xml`)
-- `tg-ws-proxy-rs/`: our patches to [valnesfjord/tg-ws-proxy-rs](https://github.com/valnesfjord/tg-ws-proxy-rs), the Telegram proxy the router runs, and the script that builds it (`04-tg-ws-proxy.xml` D-RS). The upstream source is `tg-ws-proxy-rs/upstream/`, a link (git submodule) pinned to v2.8.2. Three of the patches are offered upstream as [pull request #195](https://github.com/valnesfjord/tg-ws-proxy-rs/pull/195)
+- `tg-ws-proxy-rs/`: link (git submodule) to [DverkaSK/tg-ws-proxy-rs](https://github.com/DverkaSK/tg-ws-proxy-rs), branch `cudy-router`: [valnesfjord/tg-ws-proxy-rs](https://github.com/valnesfjord/tg-ws-proxy-rs) v2.8.2, the Telegram proxy the router runs, plus our four fixes as commits. Build it for the router with `tools/build-tg-ws-proxy-rs.sh`. Three of the fixes are offered upstream as [pull request #195](https://github.com/valnesfjord/tg-ws-proxy-rs/pull/195) (`04-tg-ws-proxy.xml` D-RS, T-RS-PR)
 - `luci-theme-outline/`: link (git submodule) to [tickcount/luci-theme-outline](https://github.com/tickcount/luci-theme-outline), the LuCI theme to install after flashing (`06-luci-and-upgrades.xml` D-THEME)
 - `baseline/` holds what is known and decided, as XML checked against `baseline/spec.xsd`:
   - `00-overview.xml`: goals, the two kinds of blocking, top-level decisions
