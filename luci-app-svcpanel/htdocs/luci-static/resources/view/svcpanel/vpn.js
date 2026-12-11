@@ -66,7 +66,7 @@ return view.extend({
 	/* polling redraws everything but the servers table and the log, so typing in the filter is not lost */
 	draw(soft) {
 		if (soft && this.parts) {
-			dom.content(this.parts.status, sp.statusSection(this.f, () => this.reload()));
+			dom.content(this.parts.status, sp.statusSection(this.f, () => this.reload(), this.linkRows()));
 			dom.content(this.parts.conn, this.connSection());
 			dom.content(this.parts.sub, this.subSection());
 			if (!this.deviceBusy)
@@ -75,7 +75,7 @@ return view.extend({
 			return;
 		}
 		this.parts = {
-			status: E('div', {}, sp.statusSection(this.f, () => this.reload())),
+			status: E('div', {}, sp.statusSection(this.f, () => this.reload(), this.linkRows())),
 			conn: E('div', {}, this.connSection()),
 			sub: E('div', {}, this.subSection())
 		};
@@ -99,6 +99,19 @@ return view.extend({
 
 	ago(t) {
 		return t ? _('%s ago').format(sp.duration(this.st.now - t)) : '—';
+	},
+
+	/* Nikki's own pages and Mihomo's dashboard, for what this page does not show */
+	linkRows() {
+		const nikki = E('a', { 'class': 'cbi-button', 'href': L.url('admin/services/nikki') }, _('Nikki'));
+		const dash = E('button', { 'class': 'cbi-button', 'type': 'button', 'name': 'vpn-dashboard',
+			'disabled': this.st.running ? null : '',
+			'click': ui.createHandlerFn(this, () => L.require('tools.nikki')
+				.then((n) => n.openDashboard())
+				.catch((e) => ui.addNotification(null, E('p', _('Could not open the dashboard: %s').format(e && e.message || e)), 'danger'))) },
+			_('Mihomo dashboard'));
+		return [ sp.row(_('More'), [ nikki, ' ', dash ],
+			_('Nikki: its full settings and logs. Mihomo: live connections, traffic and rules in its own web panel.')) ];
 	},
 
 	connSection() {

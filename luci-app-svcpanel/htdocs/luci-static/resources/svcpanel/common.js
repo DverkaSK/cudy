@@ -181,7 +181,8 @@ return baseclass.extend({
 	},
 
 	/* "Service status" section of a feature page, like other LuCI apps have */
-	statusSection(f, onchanged) {
+	/* extra: more rows, such as links to the service's own pages */
+	statusSection(f, onchanged, extra) {
 		const restart = E('button', { 'class': 'cbi-button cbi-button-action', 'name': 'restart', 'type': 'button',
 			'click': ui.createHandlerFn(this, () => callRestart(f.id).then((r) => {
 				if (r && r.error)
@@ -198,7 +199,7 @@ return baseclass.extend({
 				f.state == 'failed' && f.reason ? E('span', { 'class': 'sp-muted' }, f.reason) : ''
 			]),
 			f.state == 'on' ? this.row(_('Restart'), restart, _('Stop and start it with its current settings.')) : ''
-		]);
+		].concat(extra || []));
 	},
 
 	/* The log window of a feature page: a toolbar (filter, level, live
