@@ -12,3 +12,6 @@ config vpn 'vpn'
 	# install.sh writes both into root's crontab
 	option refresh_at '03:00'
 	option scan_every '60'
+	# 1: while no VPN server works, foreign sites of devices on the VPN list
+	# wait instead of going directly (the panel's kill switch)
+	option killswitch '0'

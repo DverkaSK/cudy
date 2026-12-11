@@ -106,6 +106,25 @@ const methods = {
 		}
 	},
 
+	vpn_devices: {
+		args: { macs: [], on: false },
+		call: function(req) {
+			const macs = req.args.macs;
+			if (type(macs) != 'array' || !length(macs))
+				return fail('bad_value', 'macs: a list of MAC addresses');
+			const err = vpn.set_devices(macs, !!req.args.on);
+			return err ? fail('apply_failed', err) : { ok: true };
+		}
+	},
+
+	vpn_killswitch: {
+		args: { on: false },
+		call: function(req) {
+			const err = vpn.set_killswitch(!!req.args.on);
+			return err ? fail('apply_failed', err) : { ok: true };
+		}
+	},
+
 	vpn_run: {
 		args: { what: '' },
 		call: function(req) {

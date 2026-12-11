@@ -177,3 +177,9 @@
 	.sp-server-table th:nth-child(5) { display: none; }
 	.sp-server-table td:nth-child(5) { display: none; }
 }
+
+.sp-device-table td:last-child { text-align: right; width: 1%; }
+.sp-device-table tr.sp-current td { background: color-mix(in srgb, var(--sp-ok) 8%, transparent); }
+.sp-addrs > div + div { margin-top: .2rem; }
+.sp-dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--sp-border); vertical-align: middle; }
+.sp-dot.is-on { background: var(--sp-ok); }

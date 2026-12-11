@@ -14,6 +14,18 @@ const callSet = rpc.declare({ object: 'luci.devicectl', method: 'set',
 	params: [ 'mac', 'name', 'kind', 'blocked', 'limit_down', 'limit_up' ], expect: { '': {} } });
 const callCounters = rpc.declare({ object: 'luci.devicectl', method: 'counters', expect: { '': {} } });
 const callForget = rpc.declare({ object: 'luci.devicectl', method: 'forget', params: [ 'mac' ], expect: { '': {} } });
+/* the router's VPN, when luci-app-svcpanel and Nikki are installed (baseline/08-vpn.xml R-VPN-ALLOW) */
+const callVpn = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_status', params: [ 'brief' ], expect: { '': {} } });
+const callVpnSet = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_devices', params: [ 'macs', 'on' ], expect: { '': {} } });
+
+/* the device list, with the VPN list beside it when there is one */
+function listAll() {
+	return Promise.all([ callList(), callVpn(true).catch(() => null) ]).then((r) => {
+		const res = r[0] || {};
+		res.vpn = r[1] && !r[1].error && r[1].devices ? r[1] : null;
+		return res;
+	});
+}
 
 const KINDS = {
 	computer: _('Computer'), laptop: _('Laptop'), phone: _('Phone'), tablet: _('Tablet'), tv: _('TV'),
@@ -83,11 +95,14 @@ return view.extend({
 	lastCounters: null,
 
 	load() {
-		return callList();
+		return listAll();
 	},
 
 	accept(r) {
 		this.devices = (r && r.devices) || [];
+		this.vpn = r && r.vpn;
+		this.vpnMacs = {};
+		((this.vpn && this.vpn.devices) || []).forEach((x) => { if (x.mac) this.vpnMacs[x.mac.toLowerCase()] = true; });
 		this.now = (r && r.now) || Math.floor(Date.now() / 1000);
 	},
 
@@ -98,7 +113,7 @@ return view.extend({
 		poll.add(L.bind(function() {
 			if (this.current)
 				return;
-			return callList().then(L.bind(function(res) { this.accept(res); this.draw(); }, this));
+			return listAll().then(L.bind(function(res) { this.accept(res); this.draw(); }, this));
 		}, this), 30);
 		poll.add(L.bind(this.pollRates, this), 3);
 		return E([], [
@@ -136,7 +151,7 @@ return view.extend({
 	},
 
 	refresh() {
-		return callList().then(L.bind(function(r) { this.accept(r); this.draw(); }, this));
+		return listAll().then(L.bind(function(r) { this.accept(r); this.draw(); }, this));
 	},
 
 	draw() {
@@ -208,6 +223,8 @@ return view.extend({
 			marks.push(E('span', { 'class': 'dc-mark', 'title':
 				_('Random hardware address: if the device changes it, it shows up as a new device without its settings.') },
 				_('random MAC')));
+		if (this.vpnMacs[d.mac.toLowerCase()])
+			marks.push(E('span', { 'class': 'dc-mark dc-mark-vpn' }, _('VPN')));
 		if (d.limit_down > 0)
 			marks.push(E('span', { 'class': 'dc-mark' }, '↓ %.2f MiB/s'.format(d.limit_down / 100)));
 		if (d.limit_up > 0)
@@ -240,6 +257,50 @@ return view.extend({
 		]);
 	},
 
+	/* the same device on another home network has another random address and
+	   the same hostname: the VPN switch covers all of them */
+	vpnAddrs(d) {
+		const h = (d.hostname || '').toLowerCase();
+		const macs = h ? this.devices.filter((x) => (x.hostname || '').toLowerCase() == h).map((x) => x.mac.toLowerCase()) : [];
+		return macs.length ? macs : [ d.mac.toLowerCase() ];
+	},
+
+	renderVpn(d) {
+		if (!this.vpn)
+			return '';
+		const macs = this.vpnAddrs(d);
+		const on = macs.filter((m) => this.vpnMacs[m]).length;
+		const id = 'dc-vpn-' + d.mac.replace(/:/g, '');
+		const input = E('input', { 'type': 'checkbox', 'id': id, 'name': 'vpn', 'checked': on ? '' : null });
+		if (on && on < macs.length)
+			input.indeterminate = true;
+		input.addEventListener('change', () => {
+			const want = input.checked;
+			input.disabled = true;
+			callVpnSet(macs, want).then((res) => {
+				if (res && res.error) {
+					input.checked = !want;
+					return ui.addNotification(null, E('p', res.message || res.error), 'danger');
+				}
+				ui.addTimeLimitedNotification(null, E('p', want ? _('This device now goes through the VPN.') : _('This device now goes directly, without the VPN.')), 3000, 'info');
+				return this.refresh();
+			}).finally(() => { input.disabled = false; });
+		});
+		return E('section', { 'class': 'dc-panel' }, [
+			E('h3', {}, _('VPN')),
+			E('div', { 'class': 'dc-switch-row' }, [
+				E('label', { 'for': id }, _("Through the router's VPN")),
+				E('div', { 'class': 'cbi-checkbox' }, [ input, E('label', { 'for': id }) ])
+			]),
+			E('p', { 'class': 'dc-hint' }, on
+				? _('Foreign sites go through the VPN; Russian sites go directly.')
+				: _('Everything goes directly, with the DPI bypass and the Telegram proxy as before.')),
+			macs.length > 1 ? E('small', { 'class': 'dc-hint' }, _('Applies to all %d addresses of this device (one per home network).').format(macs.length)) : '',
+			on && on < macs.length ? E('small', { 'class': 'dc-hint' }, _('Only some of its addresses are on the VPN: switch it off and on to fix that.')) : '',
+			E('a', { 'href': L.url('admin/services/svc-vpn') }, _('VPN settings') + ' →')
+		]);
+	},
+
 	renderDevice(d) {
 		const back = () => { this.current = null; this.draw(); window.scrollTo(0, this.scrollY); };
 		const name = E('input', { 'class': 'cbi-input-text', 'value': d.name, 'maxlength': 64 });
@@ -251,13 +312,13 @@ return view.extend({
 				if (res.error)
 					return ui.addNotification(null, E('p', res.message || res.error), 'danger');
 				ui.addTimeLimitedNotification(null, E('p', _('Saved')), 3000, 'info');
-				return callList().then(L.bind(function(r) { this.accept(r); this.draw(); }, this));
+				return listAll().then(L.bind(function(r) { this.accept(r); this.draw(); }, this));
 			}, this));
 		};
 		const forget = () => callForget(d.mac).then(L.bind(function(res) {
 			if (res.error)
 				return ui.addNotification(null, E('p', res.message || res.error), 'danger');
-			return callList().then(L.bind(function(r) { this.accept(r); back(); }, this));
+			return listAll().then(L.bind(function(r) { this.accept(r); back(); }, this));
 		}, this));
 
 		const setRule = (args, done) => callSet(d.mac, undefined, undefined, args.blocked, args.limit_down, args.limit_up)
@@ -327,6 +388,7 @@ return view.extend({
 							'click': ui.createHandlerFn(this, () => setRule({ limit_down: 0, limit_up: 0 }, _('Speed limit removed'))) }, _('Remove limit')) : ''
 					])
 				]),
+				this.renderVpn(d),
 				this.renderUsage(d),
 				E('section', { 'class': 'dc-panel' }, [
 					E('h3', {}, _('Connection')),

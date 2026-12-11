@@ -178,7 +178,8 @@
     <task id="T-VPN-PHONE" status="todo">Check on the phone: Instagram, TikTok video speed, a Telegram call (R-VPN-TG-CALLS), YouTube and Russian banking apps.</task>
     <task id="T-VPN-REFRESH" status="done">Nightly refresh with a test before use and the hourly check of every server (D-VPN-REFRESH), 2026-12-11.</task>
     <task id="T-VPN-PAGE" status="done">VPN page on the Services panel: the server in use and the route to it, the devices on the list, the subscription (traffic, expiry, last refresh and check), every server with its delay and a "Use" button, back to automatic, and the logs. Playwright layout checks pass (2026-12-11).</task>
-    <task id="T-VPN-KILLSWITCH" status="todo">Kill switch as a checkbox: drop DIRECT from the <c>VPN</c> fallback (R-KILLSWITCH), with the VPN tile on the Services panel (<c>10-services.xml</c> T-SVC-VPN).</task>
+    <task id="T-VPN-KILLSWITCH" status="done">Kill switch as a checkbox on the VPN page: <c>svcpanel.vpn.killswitch</c> drops DIRECT from the <c>AUTO</c> fallback in <c>home.yaml</c> and restarts Nikki; the installer applies it to every fresh copy of the profile (R-KILLSWITCH), 2026-12-12.</task>
+    <task id="T-VPN-DEVICES" status="done">Per-device VPN switch, in one list on the VPN page and on each device's card on the Devices page (R-VPN-ALLOW): devices from devicectl, DHCP leases and the access-control list, grouped by hostname so a phone's random address per Wi-Fi network follows one switch, random addresses marked. A switch edits Nikki's access-control MACs and rebuilds only the <c>inet nikki</c> nft table, so Mihomo keeps running and nothing reconnects; checked on the S25 (2026-12-12).</task>
   </tasks>
 
   <related>

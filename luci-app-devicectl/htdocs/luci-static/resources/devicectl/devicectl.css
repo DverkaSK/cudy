@@ -127,3 +127,6 @@ i.dc-seg-up { background: var(--dc-up); }
 .dc-table { width: 100%; margin-top: .75rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .dc-table th, .dc-table td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--dc-border); }
 @media (max-width: 680px) { .dc-limits { grid-template-columns: 1fr; } }
+
+.dc-mark-vpn { color: var(--dc-accent); border-color: currentColor; }
+.dc-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }

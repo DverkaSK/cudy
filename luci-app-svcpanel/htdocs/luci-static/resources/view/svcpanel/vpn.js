@@ -13,6 +13,10 @@
 const callStatus = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_status', expect: { '': {} } });
 const callSelect = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_select', params: [ 'name' ], expect: { '': {} } });
 const callRun = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_run', params: [ 'what' ], expect: { '': {} } });
+const callDevices = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_devices', params: [ 'macs', 'on' ], expect: { '': {} } });
+const callKill = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_killswitch', params: [ 'on' ], expect: { '': {} } });
+
+const LINK = { 'wifi-2g': _('Wi-Fi 2.4 GHz'), 'wifi-5g': _('Wi-Fi 5 GHz'), 'wired': _('cable') };
 
 const fetchLogs = () => sp.callLogs('vpn', 300);
 
@@ -65,6 +69,8 @@ return view.extend({
 			dom.content(this.parts.status, sp.statusSection(this.f, () => this.reload()));
 			dom.content(this.parts.conn, this.connSection());
 			dom.content(this.parts.sub, this.subSection());
+			if (!this.deviceBusy)
+				dom.content(this.parts.devices, this.deviceSection());
 			this.fillServers();
 			return;
 		}
@@ -77,6 +83,7 @@ return view.extend({
 			this.parts.status,
 			this.parts.conn,
 			this.parts.sub,
+			this.parts.devices = E('div', {}, this.deviceSection()),
 			this.serverSection(),
 			this.logSection()
 		]));
@@ -105,22 +112,18 @@ return view.extend({
 		const route = (st.chain || []).slice(0, -1).map((g) => E('span', { 'class': 'sp-hop' }, [ E('code', {}, g), ' ', E('small', { 'class': 'sp-muted' }, GROUP_TEXT[g] || ''), ' → ' ]));
 		const back = E('button', { 'class': 'cbi-button cbi-button-action', 'name': 'vpn-auto', 'type': 'button',
 			'click': ui.createHandlerFn(this, () => this.choose(null)) }, _('Back to automatic'));
-		const devs = (st.devices || []).map((d) => E('span', { 'class': 'sp-chip' }, d.name ? '%s (%s)'.format(d.name, d.ip || d.mac) : (d.mac || d.ip)));
 		return sp.section(_('Connection'), [
 			sp.row(_('Server'), [
 				E('strong', { 'class': 'sp-vpn-current' }, cur.name == 'DIRECT' ? _('none: direct') : (cur.name || '—')), ' ',
 				cur.name && cur.name != 'DIRECT' ? this.delay(cur.delay) : '', ' ',
 				cur.type ? E('small', { 'class': 'sp-muted' }, cur.type) : ''
-			], manual ? _('Chosen by hand. It stays until you go back to automatic, even if it stops working.')
-				: _('Picked automatically: the fastest working European server. It changes only when that one fails or another is faster by over 100 ms; open connections stay on the old one.')),
+			], manual ? _('Chosen by hand; stays even if it stops working.')
+				: _('The fastest working European server.')),
 			sp.row(_('Mode'), manual ? [ E('span', { 'class': 'label warning' }, _('BY HAND')), ' ', back ] : E('span', { 'class': 'label success' }, _('AUTOMATIC'))),
 			sp.row(_('Route'), [].concat(route, [ E('span', {}, cur.name || '—') ]),
-				_('If every European server fails, the reserve LTE servers take over (they enter through a Russian mobile network); if those fail too, traffic goes directly.')),
-			sp.row(_('Devices'), devs.length ? devs : E('span', { 'class': 'sp-muted' }, _('none')),
-				E('span', {}, [ _('Only these devices use the VPN; the others go directly. Change the list under '),
-					E('a', { 'href': L.url('admin/services/nikki/proxy') }, _('Nikki → Proxy → Access Control')), '.' ])),
-			sp.row(_('What goes where'), E('span', {}, _('Russian sites directly, everything else through the VPN.')),
-				_('Directly: the .ru, .su, .рф and .москва zones; about 1700 domains of Russian services from ru-direct (banks, Gosuslugi, VK, Yandex, Ozon, Wildberries, Avito, 2GIS and more, with their subdomains), the roscomvpn white list and geosite category-ru; and Russian addresses (ru-direct ru-full from RIPE, geoip RU). A Russian service goes directly even when some of its servers are abroad, so it never sees a foreign address. Always through the VPN: Instagram, Facebook, WhatsApp, TikTok and Telegram. The lists refresh every night. Everything else goes through the VPN.'))
+				_('Europe, then LTE reserve, then directly.')),
+			sp.row(_('Kill switch'), this.killEl(),
+				_('No working server: foreign sites wait instead of going directly. Switching restarts the VPN for a few seconds.'))
 		]);
 	},
 
@@ -147,14 +150,98 @@ return view.extend({
 				info.expire ? _('Paid until %s').format(new Date(info.expire * 1000).toLocaleDateString()) : null));
 		rows.push(
 			sp.row(_('Refresh'), [].concat(result(lr, (x) => _('%d of %d servers work; %d new, %d gone').format(x.working, x.total, x.added || 0, x.removed || 0)), [ ' ' ], running('sub')),
-				_('Every night at %s the router downloads the subscription, tests every server in it apart from the live connection, and switches to the new list only if some of its servers work. Otherwise the current list stays.').format(st.refresh_at || '03:00')),
+				_('Nightly at %s; the new list is used only if some of its servers work.').format(st.refresh_at || '03:00')),
 			sp.row(_('Server check'), [].concat(result(ls, (x) => _('%d of %d servers work').format(x.working, x.total)), [ ' ' ], running('scan')),
-				st.scan_every >= 60 ? _('Every %d h the router tests every server of the list; the table below shows the results.').format(Math.round(st.scan_every / 60))
-					: _('Every %d min the router tests every server of the list; the table below shows the results.').format(st.scan_every)),
+				st.scan_every >= 60 ? _('Every %d h.').format(Math.round(st.scan_every / 60))
+					: _('Every %d min.').format(st.scan_every)),
+			sp.row(_('Rules'), this.listsText()),
 			sp.row(_('Now'), [ btn('sub', _('Refresh subscription')), ' ', btn('scan', _('Check all servers')) ],
 				_('A full check of all servers takes a few minutes; traffic keeps flowing.'))
 		);
 		return sp.section(_('Subscription'), rows);
+	},
+
+	listsText() {
+		const l = this.st.lists || {}, s = (this.st.state || {}).last_lists;
+		const dom_ = (l['ru-direct-domains'] || 0) + (l['ru-whitelist'] || 0) + (l['ru-roscom'] || 0) + (l['ru-domains'] || 0);
+		const net = (l['ru-direct-ip'] || 0) + (l['ru-ip'] || 0);
+		if (!dom_ && !net)
+			return E('span', { 'class': 'sp-muted' }, '—');
+		return E('small', { 'class': 'sp-muted', 'title': _('Directly: .ru .su .рф .москва, Russian service domains (ru-direct, roscomvpn, category-ru) and Russian networks (RIPE, geoip RU). Always through the VPN: Instagram, Facebook, WhatsApp, TikTok, Telegram. Refreshed nightly.') }, [
+			_('RU directly: %d domains, %d networks').format(dom_, net),
+			s ? ' · ' + _('updated %s').format(this.ago(s.t)) : ''
+		]);
+	},
+
+	killEl() {
+		const cb = sp.checkbox(!!this.st.killswitch, { 'name': 'vpn-killswitch' });
+		cb.input.addEventListener('change', () => {
+			const on = cb.input.checked;
+			cb.input.disabled = true;
+			callKill(on).then((r) => {
+				if (r && r.error) {
+					cb.input.checked = !on;
+					ui.addNotification(null, E('p', r.message || r.error), 'danger');
+				}
+				else
+					ui.addTimeLimitedNotification(null, E('p', on ? _('Kill switch on.') : _('Kill switch off.')), 4000, 'info');
+				return this.reload();
+			}).finally(() => { cb.input.disabled = false; });
+		});
+		return cb;
+	},
+
+	/* the VPN switch of one device: all of its addresses follow it */
+	deviceSwitch(d) {
+		const cb = sp.checkbox(d.vpn != 'off', { 'name': 'vpn-device', 'aria-label': _('VPN for %s').format(d.name || d.host || d.addrs[0].mac) });
+		if (d.vpn == 'partial')
+			cb.input.indeterminate = true;
+		cb.input.addEventListener('change', () => {
+			const on = cb.input.checked;
+			cb.input.disabled = true;
+			this.deviceBusy = true;
+			callDevices(d.addrs.map((a) => a.mac), on).then((r) => {
+				if (r && r.error) {
+					cb.input.checked = !on;
+					ui.addNotification(null, E('p', r.message || r.error), 'danger');
+				}
+				else
+					ui.addTimeLimitedNotification(null, E('p', (on ? _('%s now goes through the VPN.') : _('%s now goes directly.')).format(d.name || d.host || d.addrs[0].mac)), 4000, 'info');
+			}).finally(() => {
+				this.deviceBusy = false;
+				cb.input.disabled = false;
+				return this.reload();
+			});
+		});
+		return cb;
+	},
+
+	deviceSection() {
+		const list = this.st.known || [];
+		const rows = list.map((d) => ({
+			cls: d.vpn != 'off' ? 'sp-current' : '',
+			cells: [
+				E('div', {}, [
+					E('strong', {}, d.name || d.host || _('Unknown device')),
+					d.name && d.host && d.name.indexOf(d.host) < 0 ? E('small', { 'class': 'sp-muted' }, ' ' + d.host) : '',
+					d.vpn == 'partial' ? [ ' ', E('span', { 'class': 'label warning' }, _('PARTLY')) ] : ''
+				].flat()),
+				E('div', { 'class': 'sp-addrs' }, d.addrs.map((a) => E('div', {}, [
+					E('span', { 'class': 'sp-dot' + (a.online ? ' is-on' : '') }), ' ',
+					E('code', {}, a.mac), ' ',
+					a.ip ? E('small', { 'class': 'sp-muted' }, a.ip + ' ') : '',
+					a.link ? E('small', { 'class': 'sp-muted' }, LINK[a.link] || a.link) : '',
+					a.random ? [ ' ', E('span', { 'class': 'label', 'title': _('The device made this address up. It keeps it for this network, but forgetting the network or switching to a new random address takes it off the VPN list.') }, _('RANDOM MAC')) ] : '',
+					d.vpn == 'partial' && !a.vpn ? [ ' ', E('small', { 'class': 'sp-warn-text' }, _('not on the VPN')) ] : ''
+				].flat()))),
+				this.deviceSwitch(d)
+			]
+		}));
+		const n = list.filter((d) => d.vpn != 'off').length;
+		return sp.section(_('Devices'), [
+			sp.wide(rows.length ? sp.table([ _('Device'), _('Addresses'), _('VPN') ], rows, { 'class': 'table sp-device-table' })
+				: E('em', { 'class': 'sp-muted' }, _('No devices seen yet.')))
+		], _('%d of %d go through the VPN, the rest directly. Applies at once.').format(n, list.length));
 	},
 
 	serverSection() {

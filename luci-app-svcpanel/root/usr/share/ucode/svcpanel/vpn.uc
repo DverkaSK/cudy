@@ -120,6 +120,10 @@ function chain(groups) {
 	return out;
 }
 
+function list(v) {
+	return type(v) == 'array' ? v : (v != null ? [ v ] : []);
+}
+
 /* Devices whose traffic Nikki takes (its LAN access control), with DHCP names. */
 function devices() {
 	const names = {};
@@ -132,13 +136,172 @@ function devices() {
 	cursor().foreach('nikki', 'lan_access_control', (s) => {
 		if (s.enabled == '0' || s.proxy == '0')
 			return;
-		for (let mac in (type(s.mac) == 'array' ? s.mac : (s.mac ? [ s.mac ] : [])))
+		for (let mac in list(s.mac))
 			push(out, { mac: lc(mac), ...(names[lc(mac)] ?? {}) });
-		for (let ip in (type(s.ip) == 'array' ? s.ip : (s.ip ? [ s.ip ] : [])))
+		for (let ip in list(s.ip))
 			push(out, { ip: ip });
 	});
 	return out;
 }
+
+/* the access-control section the panel manages: the first one that proxies */
+function acl_section(c) {
+	let sid = null;
+	c.foreach('nikki', 'lan_access_control', (s) => {
+		if (!sid && s.enabled != '0' && s.proxy != '0')
+			sid = s['.name'];
+	});
+	if (!sid) {
+		sid = c.add('nikki', 'lan_access_control');
+		c.set('nikki', sid, 'enabled', '1');
+		c.set('nikki', sid, 'dns', '1');
+		c.set('nikki', sid, 'proxy', '1');
+	}
+	return sid;
+}
+
+/* MAC addresses whose traffic goes through the VPN */
+function vpn_macs() {
+	const on = {};
+	cursor().foreach('nikki', 'lan_access_control', (s) => {
+		if (s.enabled != '0' && s.proxy != '0')
+			for (let m in list(s.mac))
+				on[lc(m)] = true;
+	});
+	return on;
+}
+
+/* Every device the router knows (devicectl's history, DHCP leases, the VPN
+   list), one entry per device name: a phone has its own random address on
+   each home network, and both must follow the same switch. */
+export function known_devices() {
+	const c = cursor();
+	const seen = json(readfile('/etc/devicectl/seen.json') || '{}') ?? {};
+	const label = {}, kind = {};
+	c.foreach('devicectl', 'device', (s) => {
+		if (s.mac) {
+			label[lc(s.mac)] = s.name;
+			kind[lc(s.mac)] = s.kind;
+		}
+	});
+	const lease = {};
+	for (let l in split(readfile('/tmp/dhcp.leases') ?? '', '\n')) {
+		const f = split(l, ' ');
+		if (length(f) >= 4)
+			lease[lc(f[1])] = { ip: f[2], host: f[3] != '*' ? f[3] : null };
+	}
+	const on = vpn_macs();
+	const macs = {};
+	for (let m in keys(seen)) macs[lc(m)] = true;
+	for (let m in keys(lease)) macs[lc(m)] = true;
+	for (let m in keys(on)) macs[m] = true;
+	const groups = {}, order = [];
+	for (let m in keys(macs)) {
+		if (!match(m, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/))
+			continue;
+		const s = seen[m] ?? {};
+		const host = lease[m]?.host ?? s.host;
+		const key = host ? `h:${lc(host)}` : `m:${m}`;
+		if (!groups[key]) {
+			groups[key] = { key: key, name: null, host: host, kind: null, addrs: [] };
+			push(order, key);
+		}
+		const g = groups[key];
+		g.name ??= label[m];
+		g.kind ??= kind[m];
+		push(g.addrs, {
+			mac: m,
+			ip: lease[m]?.ip,
+			online: !!s.online,
+			link: s.link,
+			last: s.last,
+			/* locally administered bit: the device made this address up */
+			random: (hex(substr(m, 0, 2)) & 2) != 0,
+			vpn: !!on[m]
+		});
+	}
+	const out = map(order, (k) => {
+		const g = groups[k];
+		const n = length(filter(g.addrs, (a) => a.vpn));
+		g.vpn = n == 0 ? 'off' : n == length(g.addrs) ? 'on' : 'partial';
+		g.online = length(filter(g.addrs, (a) => a.online)) > 0;
+		return g;
+	});
+	const n = (x) => x ? 1 : 0;
+	return sort(out, (a, b) => n(b.vpn != 'off') - n(a.vpn != 'off') || n(b.online) - n(a.online) ||
+		((a.name ?? a.host ?? 'zz') < (b.name ?? b.host ?? 'zz') ? -1 : 1));
+};
+
+/* Re-create Nikki's firewall table from its UCI, in one transaction: open
+   connections are not cut and the core keeps running. */
+function apply_nft() {
+	if (!access('/etc/nikki/ucode/hijack.ut') || system('nft list table inet nikki >/dev/null 2>&1') != 0)
+		return null;
+	const r = sh(`(echo 'table inet nikki'; echo 'delete table inet nikki'; utpl -S /etc/nikki/ucode/hijack.ut) > ${RUN_DIR}/nikki.nft && nft -f ${RUN_DIR}/nikki.nft && echo ok`);
+	unlink(`${RUN_DIR}/nikki.nft`);
+	return match(r.out, /ok/) ? null : 'could not apply the firewall rules';
+}
+
+/* Put devices on the VPN list or take them off: macs is a list of addresses. */
+export function set_devices(macs, on) {
+	const c = cursor();
+	const sid = acl_section(c);
+	const cur = {};
+	for (let m in list(c.get('nikki', sid, 'mac')))
+		cur[lc(m)] = true;
+	for (let m in macs ?? []) {
+		m = lc(`${m}`);
+		if (!match(m, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/))
+			return `not a MAC address: ${m}`;
+		if (on)
+			cur[m] = true;
+		else
+			delete cur[m];
+	}
+	/* other sections must not keep a device on the list we just took it off */
+	if (!on)
+		c.foreach('nikki', 'lan_access_control', (s) => {
+			if (s['.name'] != sid && s.proxy != '0')
+				c.set('nikki', s['.name'], 'mac', filter(list(s.mac), (m) => index(macs, lc(m)) < 0));
+		});
+	const l = sort(keys(cur));
+	if (length(l))
+		c.set('nikki', sid, 'mac', l);
+	else
+		c.delete('nikki', sid, 'mac');
+	c.commit('nikki');
+	mkdir(RUN_DIR);
+	return apply_nft();
+};
+
+export const PROFILE = '/etc/nikki/profiles/home.yaml';
+
+export function killswitch() {
+	return cursor().get('svcpanel', 'vpn', 'killswitch') == '1';
+};
+
+/* Write the panel's options into the profile: with the kill switch the
+   automatic group has no DIRECT, so foreign sites wait instead of leaving
+   without the VPN (R-KILLSWITCH). Returns true when the profile changed. */
+export function apply_profile() {
+	if (!access(PROFILE))
+		return false;
+	const want = killswitch() ? '["EU","LTE"]' : '["EU","LTE","DIRECT"]';
+	const have = trim(sh(`yq -o json -I0 '.proxy-groups[] | select(.name == "AUTO") | .proxies' ${PROFILE}`).out);
+	if (have == want)
+		return false;
+	sh(`yq -i '(.proxy-groups[] | select(.name == "AUTO")).proxies = ${want}' ${PROFILE}`);
+	return true;
+};
+
+export function set_killswitch(on) {
+	const c = cursor();
+	c.set('svcpanel', 'vpn', 'killswitch', on ? '1' : '0');
+	c.commit('svcpanel');
+	if (apply_profile() && system('pidof mihomo >/dev/null') == 0)
+		system('/etc/init.d/nikki restart >/dev/null 2>&1');
+	return null;
+};
 
 /* Status for the page. brief: no server list (for the overview card). */
 export function status(brief) {
@@ -153,8 +316,11 @@ export function status(brief) {
 		state: st,
 		busy: busy(),
 		devices: devices(),
+		killswitch: killswitch(),
 		running: false
 	};
+	if (!brief)
+		out.known = known_devices();
 	const ctl = controller();
 	const px = api('GET', '/proxies', null, 5, ctl);
 	if (px.code != 200 || type(px.data) != 'object')
@@ -204,6 +370,10 @@ export function status(brief) {
 	}
 	out.servers = servers;
 	out.provider_updated = pv.data?.updatedAt;
+	/* how many entries each routing list holds */
+	out.lists = {};
+	for (let name, p in api('GET', '/providers/rules', null, 10, ctl).data?.providers ?? {})
+		out.lists[name] = p.ruleCount;
 	return out;
 };
 
