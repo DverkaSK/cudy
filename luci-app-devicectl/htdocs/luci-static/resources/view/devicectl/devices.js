@@ -272,11 +272,12 @@ return view.extend({
 				LINKS[d.link] ? E('span', {}, LINKS[d.link]) : '',
 				d.signal ? E('span', {}, '%d dBm'.format(d.signal)) : ''
 			]),
-			d.online && !d.blocked ? E('div', { 'class': 'dc-card-rate' }, [
-				E('span', { 'data-rate': d.mac }, this.rateText(d.mac)),
-				d.usage ? E('span', { 'class': 'dc-today' }, _('today %s').format(bytes(d.usage.today[0] + d.usage.today[1]))) : ''
-			]) : '',
-			marks.length ? E('div', { 'class': 'dc-marks' }, marks) : ''
+			/* every card has the same rows, empty or not, so all are one size */
+			E('div', { 'class': 'dc-card-rate' }, [
+				d.online && !d.blocked ? E('span', { 'data-rate': d.mac }, this.rateText(d.mac)) : E('span', {}, ' '),
+				d.usage && (d.usage.today[0] + d.usage.today[1]) > 0 ? E('span', { 'class': 'dc-today' }, _('today %s').format(bytes(d.usage.today[0] + d.usage.today[1]))) : ''
+			]),
+			E('div', { 'class': 'dc-marks' }, marks)
 		]);
 	},
 

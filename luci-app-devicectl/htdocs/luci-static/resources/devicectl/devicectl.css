@@ -34,7 +34,7 @@
 .dc-group h3 { font-size: 1rem; margin: 1.25rem 0 .6rem; }
 .dc-count { color: var(--dc-muted); font-weight: normal; }
 
-.dc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+.dc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; align-items: stretch; }
 @media (max-width: 1100px) { .dc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .dc-grid { grid-template-columns: 1fr; } }
 
@@ -74,7 +74,8 @@
 .dc-off { color: var(--dc-muted); }
 
 .dc-card-meta { display: flex; flex-wrap: wrap; gap: .35rem .9rem; color: var(--dc-muted); font-size: .85rem; }
-.dc-marks { display: flex; flex-wrap: wrap; gap: .35rem; }
+.dc-marks { display: flex; flex-wrap: wrap; gap: .35rem; min-height: 1.4rem; margin-top: auto; }
+.dc-card-meta { flex-wrap: nowrap !important; overflow: hidden; white-space: nowrap; }
 .dc-mark {
 	font-size: .75rem; padding: .1rem .5rem; border-radius: 999px;
 	border: 1px solid var(--dc-border); color: var(--dc-muted);
