@@ -384,7 +384,9 @@ export function status() {
 	const cfg = config();
 	return {
 		now: time(), stages: STAGES, last: st.last, open: st.open,
-		incidents: reverse(slice(st.incidents ?? [], -50)),
+		/* only the newest snapshots are kept: older incidents lose their dump */
+		incidents: map(reverse(slice(st.incidents ?? [], -50)), (i) =>
+			(i.dump && !access(i.dump)) ? { ...i, dump: null, dump_size: 0, dump_gone: true } : i),
 		capture: { enabled: cfg.capture, running: service_running('netmon') && length(files) > 0,
 			iface: cfg.capture_iface, snaplen: cfg.snaplen, files: length(files), bytes: size,
 			limit: cfg.ring_files * cfg.ring_mb * 1048576, since: length(files) ? files[0].mtime : null },

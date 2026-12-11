@@ -13,6 +13,8 @@ ubus call session grant "{\"ubus_rpc_session\":\"$S\",\"scope\":\"ubus\",\"objec
 ubus call session grant "{\"ubus_rpc_session\":\"$S\",\"scope\":\"uci\",\"objects\":[[\"*\",\"read\"],[\"*\",\"write\"]]}"
 # file access as root has it (pages list and read files, e.g. the Status includes)
 ubus call session grant "{\"ubus_rpc_session\":\"$S\",\"scope\":\"file\",\"objects\":[[\"*\",\"read\"],[\"*\",\"list\"],[\"*\",\"exec\"],[\"*\",\"write\"]]}"
+# cgi-download (the traffic dumps) checks this scope, as a login session has it
+ubus call session grant "{\"ubus_rpc_session\":\"$S\",\"scope\":\"cgi-io\",\"objects\":[[\"download\",\"read\"],[\"upload\",\"write\"],[\"exec\",\"read\"]]}"
 T=$(hexdump -n16 -e '16/1 "%02x"' /dev/urandom)
 ubus call session set "{\"ubus_rpc_session\":\"$S\",\"values\":{\"username\":\"root\",\"token\":\"$T\"}}"
 echo "$S"
