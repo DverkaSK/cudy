@@ -68,6 +68,12 @@ if [ -x /etc/init.d/nikki ]; then
 	profile_changed=0
 	cmp -s root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml || profile_changed=1
 	cp root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml
+	# Nikki settings this setup relies on (baseline/08-vpn.xml D-VPN-PROFILE):
+	# the router's own traffic stays direct; the WAN has no IPv6, but phones
+	# ask the router's IPv6 address for DNS first, so DNS over IPv6 is taken too
+	for kv in config.profile=file:home.yaml proxy.router_proxy=0 proxy.ipv6_proxy=0 		proxy.ipv4_dns_hijack=1 proxy.ipv6_dns_hijack=1 mixin.ipv6=0 mixin.dns_ipv6=0 mixin.dns_respect_rules=1; do
+		[ "$(uci -q get nikki.${kv%%=*})" = "${kv#*=}" ] || { uci set nikki.$kv; profile_changed=1; }
+	done
 	# the sniffer may read a domain for the rules but must not rewrite where a
 	# connection goes: a device's own VPN (VLESS Reality shows a borrowed SNI)
 	# has to reach its real server
