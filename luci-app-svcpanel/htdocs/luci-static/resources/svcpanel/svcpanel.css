@@ -8,7 +8,7 @@
 .sp-root {
 	--sp-surface: var(--panel-bg, var(--surface, #fff));
 	--sp-border: var(--border, rgba(127, 127, 127, .25));
-	--sp-accent: var(--accent, #2563eb);
+	--sp-accent: var(--primary, #0d0d0d); /* Outline's neutral primary: no blue */
 	--sp-muted: var(--muted-foreground, #6b7280);
 	--sp-ok: var(--success, #16a34a);
 	--sp-warn: var(--warning, #d97706);
