@@ -21,7 +21,7 @@ dns:
   direct-nameserver: [77.88.8.8, 77.88.8.1]
   nameserver: [https://1.1.1.1/dns-query, https://8.8.8.8/dns-query]
   nameserver-policy:
-    "rule-set:ru-whitelist,ru-domains": [77.88.8.8, 77.88.8.1]
+    "rule-set:ru-tld,ru-whitelist,ru-direct-domains,ru-domains": [77.88.8.8, 77.88.8.1]
 
 proxy-providers:
   quattro:
@@ -70,13 +70,39 @@ proxy-groups:
     lazy: true
 
 rule-providers:
+  # Russian sites go directly, so services that refuse foreign addresses keep
+  # working even when some of their servers sit abroad: Russian domain zones,
+  # domains of Russian services (ru-direct, roscomvpn, geosite category-ru),
+  # then Russian addresses (ru-direct ru-full from RIPE, geoip RU)
+  ru-tld:
+    type: inline
+    behavior: domain
+    payload:
+      - "+.ru"
+      - "+.su"
+      - "+.xn--p1ai"
+      - "+.xn--80adxhks"
+  # kyoresuas/ru-direct domains with their subdomains; vpn-refresh rewrites it
+  # nightly from ru-full.domains.txt
+  ru-direct-domains:
+    type: file
+    behavior: domain
+    format: text
+    path: ./rules/ru-direct-domains.txt
   ru-whitelist:
     type: http
     behavior: domain
     format: mrs
-    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite@202604152235/release/mihomo/whitelist.mrs
+    url: https://github.com/hydraponique/roscomvpn-geosite/raw/master/release/mihomo/whitelist.mrs
     interval: 86400
     path: ./rules/ru-whitelist.mrs
+  ru-roscom:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://github.com/hydraponique/roscomvpn-geosite/raw/master/release/mihomo/category-ru.mrs
+    interval: 86400
+    path: ./rules/ru-roscom.mrs
   ru-domains:
     type: http
     behavior: domain
@@ -84,6 +110,13 @@ rule-providers:
     url: https://github.com/MetaCubeX/meta-rules-dat/raw/meta/geo/geosite/category-ru.mrs
     interval: 86400
     path: ./rules/ru-domains.mrs
+  ru-direct-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://github.com/kyoresuas/ru-direct/releases/latest/download/ru-full.mihomo.mrs
+    interval: 86400
+    path: ./rules/ru-direct-ip.mrs
   ru-ip:
     type: http
     behavior: ipcidr
@@ -133,7 +166,11 @@ rule-providers:
 rules:
   - RULE-SET,vpn-domains,VPN
   - RULE-SET,vpn-ip,VPN,no-resolve
+  - RULE-SET,ru-tld,DIRECT
+  - RULE-SET,ru-direct-domains,DIRECT
   - RULE-SET,ru-whitelist,DIRECT
+  - RULE-SET,ru-roscom,DIRECT
   - RULE-SET,ru-domains,DIRECT
+  - RULE-SET,ru-direct-ip,DIRECT
   - RULE-SET,ru-ip,DIRECT
   - MATCH,VPN

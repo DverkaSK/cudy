@@ -61,13 +61,8 @@ return view.extend({
 		this.summary = E('div', { 'class': 'sp-summary' });
 		this.draw();
 		poll.add(() => this.refresh(), 5);
-		/* LuCI keeps the menu for the whole login session: one loaded before
-		   this package was installed lacks its pages, so drop it once. */
-		ui.menu.load().then((m) => {
-			const svc = m && m.children && m.children.admin && m.children.admin.children && m.children.admin.children.services;
-			if (svc && svc.children && !svc.children['svc-netmon'])
-				ui.menu.flushCache();
-		}).catch(() => {});
+		/* a card's page missing from the menu means the browser keeps an old one */
+		sp.freshMenu((this.data.features || []).map((f) => f.page).filter((p) => p));
 		return E([], [
 			sp.css(),
 			E('div', { 'class': 'cbi-map sp-root' }, [

@@ -36,6 +36,7 @@ return view.extend({
 				dom.content(this.statusBox, sp.statusSection(this.f, () => this.reload()));
 			}
 		}), 5);
+		sp.freshMenu();
 		return E([], [ sp.css(), this.root ]);
 	},
 

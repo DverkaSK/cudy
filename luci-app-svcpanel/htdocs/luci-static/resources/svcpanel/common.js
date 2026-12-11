@@ -119,6 +119,26 @@ return baseclass.extend({
 
 	/* ---- behaviour ---- */
 
+	/* LuCI keeps the menu in the browser for the whole login session, so one
+	   loaded before a page was installed lacks it: the Services menu misses
+	   the entry and the theme draws stray tabs. When the menu lacks the
+	   current page or one of the given ones, drop it and reload, once. */
+	freshMenu(paths) {
+		const want = [ (L.env.requestpath || []).join('/') ].concat(paths || []).filter((p) => p);
+		return ui.menu.load().then((m) => {
+			const has = (p) => p.split('/').reduce((n, s) => n && n.children && n.children[s], m);
+			if (want.every(has)) {
+				window.sessionStorage.removeItem('sp-menu-flushed');
+				return;
+			}
+			if (window.sessionStorage.getItem('sp-menu-flushed'))
+				return;
+			window.sessionStorage.setItem('sp-menu-flushed', '1');
+			ui.menu.flushCache();
+			window.location.reload();
+		}).catch(() => {});
+	},
+
 	/* the feature's on/off switch: a LuCI checkbox (drawn as a switch by the theme) */
 	switchEl(f, onchanged) {
 		const cb = this.checkbox(f.state == 'on' || (f.state == 'failed' && f.enabled),

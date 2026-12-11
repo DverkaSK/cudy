@@ -4,6 +4,8 @@
 //                   the list in (baseline/08-vpn.xml R-SUB-REFRESH,
 //                   R-KEEP-CURRENT, R-TEST-NEW)
 // vpn-refresh scan  test every server of the current list (R-HEALTH)
+// vpn-refresh lists refresh the domains of Russian services that go
+//                   directly ("sub" does it too)
 //
 // Cron runs "sub" nightly and "scan" hourly; the Services panel starts them
 // on demand. Messages go to the system log with the tag "vpn".
@@ -160,6 +162,35 @@ function scan() {
 	return 0;
 }
 
+/* Domains of Russian services from kyoresuas/ru-direct, with their
+   subdomains, for the ru-direct-domains rule set. A bad download keeps the
+   current file. */
+const RU_DOMAINS_URL = 'https://github.com/kyoresuas/ru-direct/releases/latest/download/ru-full.domains.txt';
+const RU_DOMAINS_FILE = '/etc/nikki/run/rules/ru-direct-domains.txt';
+
+function refresh_lists() {
+	const tmp = `${vpn.RUN_DIR}/ru-domains.txt`;
+	const dl = sh(`curl -sS -L -m 60 -o ${tmp} -w '%{http_code}' ${q(RU_DOMAINS_URL)}`);
+	const out = [];
+	for (let l in split(readfile(tmp) ?? '', '\n')) {
+		l = lc(trim(l));
+		if (match(l, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/))
+			push(out, `+.${l}`);
+	}
+	unlink(tmp);
+	if (dl.rc || !match(dl.out, /200$/) || length(out) < 100) {
+		log(`Russian domain list not refreshed, the current one stays (${dl.rc ? 'curl ' + dl.rc : length(out) + ' domains'})`, 'warn');
+		return false;
+	}
+	mkdir('/etc/nikki/run/rules');
+	writefile(`${RU_DOMAINS_FILE}.new`, join('\n', sort(out)) + '\n');
+	rename(`${RU_DOMAINS_FILE}.new`, RU_DOMAINS_FILE);
+	vpn.api('PUT', '/providers/rules/ru-direct-domains', null, 30);
+	vpn.write_state({ last_lists: { t: time(), domains: length(out) } });
+	log(`Russian domain list refreshed: ${length(out)} domains go directly`);
+	return true;
+}
+
 function refresh_sub() {
 	const url = cursor().get('svcpanel', 'vpn', 'sub_url');
 	const t = time();
@@ -224,8 +255,8 @@ function refresh_sub() {
 	return 0;
 }
 
-if (what != 'sub' && what != 'scan') {
-	warn('usage: vpn-refresh sub|scan\n');
+if (what != 'sub' && what != 'scan' && what != 'lists') {
+	warn('usage: vpn-refresh sub|scan|lists\n');
 	exit(2);
 }
 mkdir(vpn.RUN_DIR);
@@ -236,7 +267,14 @@ if (vpn.busy()) {
 writefile(vpn.LOCK, `${what} ${pid()} ${time()}\n`);
 let rc = 1;
 try {
-	rc = what == 'sub' ? refresh_sub() : scan();
+	if (what == 'lists')
+		rc = refresh_lists() ? 0 : 1;
+	else if (what == 'sub') {
+		refresh_lists();
+		rc = refresh_sub();
+	}
+	else
+		rc = scan();
 }
 catch (e) {
 	log(`vpn-refresh ${what} failed: ${e}`, 'err');

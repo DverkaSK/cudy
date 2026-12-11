@@ -68,6 +68,11 @@ if [ -x /etc/init.d/nikki ]; then
 	profile_changed=0
 	cmp -s root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml || profile_changed=1
 	cp root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml
+	# the profile's file rule set must exist before Mihomo starts;
+	# vpn-refresh keeps it current
+	mkdir -p /etc/nikki/run/rules
+	[ -s /etc/nikki/run/rules/ru-direct-domains.txt ] ||
+		cp root/usr/share/svcpanel/vpn/ru-direct-domains.txt /etc/nikki/run/rules/ru-direct-domains.txt
 	# Nikki settings this setup relies on (baseline/08-vpn.xml D-VPN-PROFILE):
 	# the router's own traffic stays direct; the WAN has no IPv6, but phones
 	# ask the router's IPv6 address for DNS first, so DNS over IPv6 is taken too

@@ -49,6 +49,7 @@ return view.extend({
 			if (!this.dirty)
 				this.draw();
 		}), 15);
+		sp.freshMenu();
 		return E([], [ sp.css(), this.root ]);
 	},
 

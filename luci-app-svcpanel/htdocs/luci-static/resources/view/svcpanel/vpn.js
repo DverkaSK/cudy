@@ -51,6 +51,7 @@ return view.extend({
 		this.root = E('div');
 		this.draw();
 		poll.add(() => this.load().then((x) => { this.accept(x); this.draw(true); }), 10);
+		sp.freshMenu();
 		return E([], [ sp.css(), this.root ]);
 	},
 
@@ -119,7 +120,7 @@ return view.extend({
 				E('span', {}, [ _('Only these devices use the VPN; the others go directly. Change the list under '),
 					E('a', { 'href': L.url('admin/services/nikki/proxy') }, _('Nikki → Proxy → Access Control')), '.' ])),
 			sp.row(_('What goes where'), E('span', {}, _('Russian sites directly, everything else through the VPN.')),
-				_('Directly: Russian domains (roscomvpn white list and geosite category-ru) and Russian IP addresses (geoip RU). Always through the VPN: Instagram, Facebook, WhatsApp, TikTok and Telegram. All other sites go through the VPN. QUIC (UDP 443) through the VPN is refused, so browsers fall back to TCP.'))
+				_('Directly: the .ru, .su, .рф and .москва zones; about 1700 domains of Russian services from ru-direct (banks, Gosuslugi, VK, Yandex, Ozon, Wildberries, Avito, 2GIS and more, with their subdomains), the roscomvpn white list and geosite category-ru; and Russian addresses (ru-direct ru-full from RIPE, geoip RU). A Russian service goes directly even when some of its servers are abroad, so it never sees a foreign address. Always through the VPN: Instagram, Facebook, WhatsApp, TikTok and Telegram. The lists refresh every night. Everything else goes through the VPN.'))
 		]);
 	},
 
