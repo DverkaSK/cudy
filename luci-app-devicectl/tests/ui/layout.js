@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const [sid, out] = process.argv.slice(2);
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
   const errors = [];
   for (const scheme of ['dark', 'light']) for (const [dev, vp] of [['desktop', { width: 1366, height: 860 }], ['phone', { width: 390, height: 844 }]]) {
     const name = `${scheme}-${dev}`;

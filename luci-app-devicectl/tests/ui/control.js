@@ -29,7 +29,7 @@ function cleanup() {
 (async () => {
   const errors = [];
   setup();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
   try {
     // 1. layout of the device page in four modes
     for (const scheme of ['dark', 'light']) for (const [dev, vp] of [['desktop', { width: 1366, height: 860 }], ['phone', { width: 390, height: 844 }]]) {
@@ -81,16 +81,18 @@ function cleanup() {
     if (rows !== 31) errors.push(`table has ${rows} rows, want 31`);
 
     // a bad limit is refused and changes nothing
-    await page.fill('input[name=limit_down]', 'abc');
-    await page.click('button[name=apply-limit]');
+    await page.fill('input[name=limit_down_num]', 'abc');
+    await page.press('input[name=limit_down_num]', 'Enter');
     await page.waitForTimeout(800);
     if (!(await page.$('.alert-message.danger, .alert-message.error'))) errors.push('bad limit: no error shown');
     if (/dst_mac/.test(ssh('tc filter show dev br-lan 2>/dev/null'))) errors.push('bad limit: a filter was added');
 
-    // preset 1 MiB/s both ways
-    await open();
-    await page.click('.dc-presets .dc-chip:nth-child(2)');
-    await page.click('button[name=apply-limit]');
+    // 1 MiB/s down with the slider (stop 5), 1 MiB/s up typed in
+    await page.locator('input[name=limit_down]').evaluate(el => { el.value = 5; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
+    await page.waitForSelector('button[name=remove-limit]', { timeout: 8000 });
+    await page.fill('input[name=limit_up_num]', '1');
+    await page.press('input[name=limit_up_num]', 'Enter');
+    await page.waitForTimeout(2000);
     await page.waitForSelector('button[name=remove-limit]', { timeout: 8000 }).catch(() => errors.push('limit: no Remove limit button after applying'));
     const tc = ssh('tc qdisc show dev br-lan; tc qdisc show dev ifb-devicectl');
     if (!/cake .*bandwidth 8388Kbit/.test(tc)) errors.push('limit: no 1 MiB/s CAKE on br-lan:\n' + tc);

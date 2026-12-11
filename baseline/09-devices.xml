@@ -92,6 +92,7 @@
     <task id="T-DEV-PLAN" status="done">Spec and technical plan in <c>specs/002-device-control</c>.</task>
     <task id="T-DEV-BUILD" status="done" depends="T-DEV-PLAN">Build <c>luci-app-devicectl</c> per the plan and install it on the router. Installed 2026-12-10: list, names and kinds, block, limits, live speed and traffic totals; checked with the Playwright tests in <c>luci-app-devicectl/tests/ui</c>.</task>
     <task id="T-DEV-CHECK" status="in-progress" depends="T-DEV-BUILD">Run <c>specs/002-device-control/quickstart.md</c> on the router. Done on this computer (F-DEV-SHAPE-TEST, F-DEV-BLOCK-TEST). Left: a phone (video and Telegram blocked and limited), a reboot, and the upgrade check.</task>
+    <task id="T-DEV-SLIDER" status="done">On the device page each direction has a speed slider (stops from 0.05 to 100 MiB/s, the right end is no limit) beside a field for an exact number; both apply when let go, without an Apply button. The page also shows the device's VPN switch (<c>08-vpn.xml</c> R-VPN-ALLOW). control.js covers the slider and the field (2026-12-12).</task>
     <task id="T-DEV-THEME-ICON" status="todo">Offer a pull request to luci-theme-outline that adds <c>monitor-smartphone.svg</c> and maps <c>devices</c> to it (D-DEV-ICON); show it to the owner before sending, and drop the local patch once a release has it.</task>
   </tasks>
 

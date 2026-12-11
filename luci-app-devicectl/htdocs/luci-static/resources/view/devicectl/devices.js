@@ -66,6 +66,29 @@ function limitValue(text) {
 	return (isFinite(v) && v >= 1 && v <= 100000 && /^[0-9]*\.?[0-9]*$/.test(t)) ? v : null;
 }
 
+/* slider stops, MiB/s; one more stop past the end means no limit */
+const STOPS = [ 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 7.5, 10, 15, 20, 30, 50, 75, 100 ];
+
+function stopOf(v) {
+	if (!(v > 0))
+		return STOPS.length;
+	let best = 0;
+	STOPS.forEach((s, i) => { if (Math.abs(Math.log(s / v)) < Math.abs(Math.log(STOPS[best] / v))) best = i; });
+	return best;
+}
+
+function speedText(v) {
+	return v > 0 ? _('%s MiB/s').format(String(+v.toFixed(2))) : _('no limit');
+}
+
+/* chevron for the pill links */
+function chevron(dir) {
+	const el = E('span', { 'class': 'dc-chev' });
+	el.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+		'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (dir == 'left' ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6') + '"/></svg>';
+	return el;
+}
+
 function ago(now, t) {
 	if (!t)
 		return '';
@@ -297,7 +320,7 @@ return view.extend({
 				: _('Everything goes directly, with the DPI bypass and the Telegram proxy as before.')),
 			macs.length > 1 ? E('small', { 'class': 'dc-hint' }, _('Applies to all %d addresses of this device (one per home network).').format(macs.length)) : '',
 			on && on < macs.length ? E('small', { 'class': 'dc-hint' }, _('Only some of its addresses are on the VPN: switch it off and on to fix that.')) : '',
-			E('a', { 'href': L.url('admin/services/svc-vpn') }, _('VPN settings') + ' →')
+			E('div', {}, E('a', { 'class': 'dc-pill', 'href': L.url('admin/services/svc-vpn') }, [ _('VPN settings'), chevron('right') ]))
 		]);
 	},
 
@@ -328,23 +351,57 @@ return view.extend({
 				ui.addTimeLimitedNotification(null, E('p', done), 3000, 'info');
 				return this.refresh();
 			}, this));
-		const down = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'inputmode': 'decimal', 'name': 'limit_down',
-			'placeholder': _('no limit'), 'value': d.limit_down > 0 ? String(d.limit_down / 100) : '' });
-		const up = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'inputmode': 'decimal', 'name': 'limit_up',
-			'placeholder': _('no limit'), 'value': d.limit_up > 0 ? String(d.limit_up / 100) : '' });
-		const applyLimits = () => {
-			const ld = limitValue(down.value), lu = limitValue(up.value);
-			if (ld == null || lu == null)
-				return ui.addNotification(null, E('p', _('Enter a speed from 0.01 to 1000 MiB/s, or leave the field empty for no limit.')), 'danger');
-			return setRule({ limit_down: ld, limit_up: lu }, (ld || lu) ? _('Speed limit applied') : _('Speed limit removed'));
+		/* one direction: a slider for quick moves and a field for an exact number;
+		   both apply as soon as they are let go of */
+		const limits = { down: d.limit_down > 0 ? d.limit_down / 100 : 0, up: d.limit_up > 0 ? d.limit_up / 100 : 0 };
+		const send = (what) => {
+			const args = { limit_down: Math.round(limits.down * 100), limit_up: Math.round(limits.up * 100) };
+			const v = limits[what];
+			return setRule(args, v > 0
+				? (what == 'down' ? _('Download limited to %s') : _('Upload limited to %s')).format(speedText(v))
+				: (what == 'down' ? _('Download not limited') : _('Upload not limited')));
 		};
-		const preset = (v) => E('button', { 'class': 'dc-chip', 'type': 'button',
-			'click': () => { down.value = v; up.value = v; } }, _('%s MiB/s').format(v));
+		const speedRow = (what, label) => {
+			const v = limits[what];
+			const range = E('input', { 'type': 'range', 'class': 'dc-range', 'name': 'limit_' + what,
+				'min': 0, 'max': STOPS.length, 'step': 1, 'value': stopOf(v), 'aria-label': label });
+			const num = E('input', { 'class': 'cbi-input-text dc-num', 'type': 'text', 'inputmode': 'decimal', 'name': 'limit_' + what + '_num',
+				'placeholder': '∞', 'value': v > 0 ? String(v) : '' });
+			const shown = E('strong', { 'class': 'dc-speed' }, speedText(v));
+			const paint = (pos) => range.style.setProperty('--p', (pos / STOPS.length * 100) + '%');
+			paint(stopOf(v));
+			range.addEventListener('input', () => {
+				const pos = +range.value, nv = pos >= STOPS.length ? 0 : STOPS[pos];
+				paint(pos);
+				shown.textContent = speedText(nv);
+				num.value = nv > 0 ? String(nv) : '';
+			});
+			range.addEventListener('change', () => {
+				const pos = +range.value;
+				limits[what] = pos >= STOPS.length ? 0 : STOPS[pos];
+				send(what);
+			});
+			const typed = () => {
+				const c = limitValue(num.value);
+				if (c == null)
+					return ui.addNotification(null, E('p', _('Enter a speed from 0.01 to 1000 MiB/s, or leave the field empty for no limit.')), 'danger');
+				if (c / 100 == limits[what])
+					return;
+				limits[what] = c / 100;
+				send(what);
+			};
+			num.addEventListener('change', typed);
+			num.addEventListener('keydown', (ev) => { if (ev.key == 'Enter') { ev.preventDefault(); num.blur(); } });
+			return E('div', { 'class': 'dc-speedrow' }, [
+				E('div', { 'class': 'dc-speedhead' }, [ E('span', {}, label), shown ]),
+				E('div', { 'class': 'dc-speedctl' }, [ range, E('label', { 'class': 'dc-numwrap' }, [ num, E('span', {}, _('MiB/s')) ]) ])
+			]);
+		};
 
 		const row = (label, value) => E('div', { 'class': 'dc-row' }, [ E('span', {}, label), E('span', {}, value || '—') ]);
 
 		return E('div', { 'class': 'dc-device' }, [
-			E('a', { 'class': 'dc-back', 'href': '#', 'click': (ev) => { ev.preventDefault(); back(); } }, '← ' + _('Devices')),
+			E('a', { 'class': 'dc-pill dc-back', 'href': '#', 'click': (ev) => { ev.preventDefault(); back(); } }, [ chevron('left'), _('Devices') ]),
 			E('div', { 'class': 'dc-device-head' }, [
 				icon(d.kind, d.online),
 				E('div', {}, [ E('h2', {}, d.name), E('small', {}, stateLine(d, this.now)) ])
@@ -375,18 +432,12 @@ return view.extend({
 					]),
 					E('h3', {}, _('Speed limit')),
 					d.online && !d.blocked ? E('div', { 'class': 'dc-row' }, [ E('span', {}, _('Speed now')), E('span', { 'data-rate': d.mac }, this.rateText(d.mac)) ]) : '',
-					E('div', { 'class': 'dc-limits' }, [
-						E('label', {}, [ _('Download, MiB/s'), down ]),
-						E('label', {}, [ _('Upload, MiB/s'), up ])
-					]),
-					E('div', { 'class': 'dc-presets' }, [ preset('0.5'), preset('1'), preset('5'), preset('10') ]),
-					E('small', { 'class': 'dc-hint' }, _('Limits internet traffic. Copying inside the home network is not limited.')),
-					E('div', { 'class': 'dc-actions' }, [
-						E('button', { 'class': 'cbi-button cbi-button-save', 'name': 'apply-limit',
-							'click': ui.createHandlerFn(this, applyLimits) }, _('Apply')),
-						(d.limit_down > 0 || d.limit_up > 0) ? E('button', { 'class': 'cbi-button', 'name': 'remove-limit',
-							'click': ui.createHandlerFn(this, () => setRule({ limit_down: 0, limit_up: 0 }, _('Speed limit removed'))) }, _('Remove limit')) : ''
-					])
+					E('div', { 'class': 'dc-limits' }, [ speedRow('down', _('Download')), speedRow('up', _('Upload')) ]),
+					E('small', { 'class': 'dc-hint' }, _('Drag to the right end for no limit. Applies when you let go. Copying inside the home network is not limited.')),
+					(d.limit_down > 0 || d.limit_up > 0) ? E('div', { 'class': 'dc-actions' }, [
+						E('button', { 'class': 'cbi-button', 'name': 'remove-limit',
+							'click': ui.createHandlerFn(this, () => setRule({ limit_down: 0, limit_up: 0 }, _('Speed limit removed'))) }, _('Remove limit'))
+					]) : ''
 				]),
 				this.renderVpn(d),
 				this.renderUsage(d),

@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const [sid, out] = process.argv.slice(2);
 (async () => {
   const errors = [];
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, colorScheme: 'dark' });
   await ctx.addCookies([{ name: 'sysauth_http', value: sid, domain: '192.168.1.1', path: '/' }]);
   const page = await ctx.newPage();
