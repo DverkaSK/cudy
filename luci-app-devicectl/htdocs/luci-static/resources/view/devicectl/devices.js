@@ -407,7 +407,7 @@ return view.extend({
 				E('div', {}, [ E('h2', {}, d.name), E('small', {}, stateLine(d, this.now)) ])
 			]),
 			E('div', { 'class': 'dc-panels' }, [
-				E('section', { 'class': 'dc-panel' }, [
+				E('div', { 'class': 'dc-col' }, [ E('section', { 'class': 'dc-panel' }, [
 					E('h3', {}, _('Device')),
 					E('label', {}, [ _('Name'), name ]),
 					E('label', {}, [ _('Kind'), kind ]),
@@ -417,7 +417,7 @@ return view.extend({
 						d.online ? '' : E('button', { 'class': 'cbi-button cbi-button-remove',
 							'click': ui.createHandlerFn(this, forget) }, _('Remove from list'))
 					])
-				]),
+				]), this.renderVpn(d) ]),
 				E('section', { 'class': 'dc-panel' }, [
 					E('h3', {}, _('Internet access')),
 					d.blocked
@@ -439,7 +439,6 @@ return view.extend({
 							'click': ui.createHandlerFn(this, () => setRule({ limit_down: 0, limit_up: 0 }, _('Speed limit removed'))) }, _('Remove limit'))
 					]) : ''
 				]),
-				this.renderVpn(d),
 				this.renderUsage(d),
 				E('section', { 'class': 'dc-panel' }, [
 					E('h3', {}, _('Connection')),

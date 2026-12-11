@@ -393,7 +393,8 @@ export function status() {
 		now: time(), stages: STAGES, last: st.last, open: st.open,
 		/* only the newest snapshots are kept: older incidents lose their dump */
 		incidents: map(reverse(slice(st.incidents ?? [], -100)), (i) =>
-			(i.dump && !access(i.dump)) ? { ...i, dump: null, dump_size: 0, dump_gone: true } : i),
+			(i.dump && !access(i.dump)) ? { ...i, dump: null, dump_size: 0, dump_gone: true,
+				dump_taken: !!access(`${SNAP}/${i.id}.taken`) } : i),
 		capture: { enabled: cfg.capture, running: service_running('netmon') && length(files) > 0,
 			iface: cfg.capture_iface, snaplen: cfg.snaplen, files: length(files), bytes: size,
 			limit: cfg.ring_files * cfg.ring_mb * 1048576, since: length(files) ? files[0].mtime : null },
@@ -426,8 +427,10 @@ export function export_dump(what, minutes) {
 		if (!inc || !inc.dump || !access(inc.dump))
 			return { error: 'no dump for this incident' };
 		src = `${EXPORT}/incident-${stamp(inc.start)}-${inc.worst}.pcap`;
-		/* a link, not a copy: the snapshot is already in memory */
-		sh(`ln -sf '${inc.dump}' '${src}'`);
+		/* the dump leaves memory once it is downloaded: move it out of the
+		   snapshots, and the export clean-up drops it two minutes later (an
+		   open download keeps reading the file) */
+		sh(`mv '${inc.dump}' '${src}' && touch '${src}' '${SNAP}/${inc.id}.taken'`);
 	}
 	name = substr(src, rindex(src, '/') + 1);
 	return { path: src, name: name, size: stat(src)?.size ?? 0 };

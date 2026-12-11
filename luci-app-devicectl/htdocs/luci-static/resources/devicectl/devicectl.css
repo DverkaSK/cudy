@@ -86,6 +86,8 @@
 .dc-back:hover .dc-chev { transform: translateX(-2px); }
 .dc-pill .dc-chev { transition: transform .15s; }
 .dc-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.25rem; }
+.dc-col { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.dc-panels > .dc-panel { align-self: start; }
 @media (max-width: 800px) { .dc-panels { grid-template-columns: 1fr; } }
 .dc-panel {
 	background: var(--dc-surface); border: 1px solid var(--dc-border); border-radius: var(--dc-radius);
