@@ -167,7 +167,8 @@
 }
 .sp-vpn-current { font-weight: 500; }
 .sp-servers { max-height: 32rem; overflow: auto; border: 1px solid var(--sp-border); border-radius: 12px; }
-.sp-server-table { margin: 0; }
+.sp-server-table, .sp-servers > .table { margin: 0; }
+.sp-servers > .table th { position: sticky; top: 0; background: var(--sp-surface); z-index: 1; }
 .sp-server-table th { position: sticky; top: 0; background: var(--sp-surface); z-index: 1; }
 .sp-server-table tr.sp-current td { background: color-mix(in srgb, var(--sp-ok) 10%, transparent); }
 .sp-server-table tr.bad td:first-child { color: var(--sp-muted); }

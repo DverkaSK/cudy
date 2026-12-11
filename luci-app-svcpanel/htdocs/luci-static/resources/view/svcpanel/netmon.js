@@ -167,7 +167,7 @@ return view.extend({
 			sp.download(r.path, r.name);
 		});
 		return sp.section(_('Failures'), [
-			sp.wide(list.length ? sp.table([ _('Started'), _('Lasted'), _('Where it failed'), _('Traffic dump') ], list.map((inc) => ({
+			sp.wide(list.length ? E('div', { 'class': 'sp-servers' }, sp.table([ _('Started'), _('Lasted'), _('Where it failed'), _('Traffic dump') ], list.map((inc) => ({
 				cls: inc.end ? '' : 'sp-ongoing',
 				cells: [
 					sp.time(inc.start, this.skew),
@@ -175,10 +175,10 @@ return view.extend({
 					[ E('strong', {}, this.stage(inc.worst || inc.stage).title), inc.detail ? E('div', { 'class': 'sp-muted' }, inc.detail) : '' ],
 					inc.dump ? E('button', { 'class': 'cbi-button', 'name': 'incident-dump', 'type': 'button', 'click': ui.createHandlerFn(this, () => get(inc)) },
 						_('Download (%s)').format(sp.bytes(inc.dump_size)))
-						: E('span', { 'class': 'sp-muted' }, inc.dump_gone ? _('removed (only the last 3 are kept)') : inc.end ? _('none') : _('saved 2 min after the start'))
+						: E('span', { 'class': 'sp-muted' }, inc.dump_gone ? _('removed') : inc.end ? _('none') : _('saved 2 min after the start'))
 				]
-			})), { 'class': 'table sp-incidents' }) : E('em', {}, _('No failures recorded.')))
-		], _('A failure is recorded when any stage fails. Its dump covers 5 minutes before it until recovery, or 2 minutes after the start. The list is kept on flash; the dumps stay in memory until a reboot (the last 3).'));
+			})), { 'class': 'table sp-incidents' })) : E('em', {}, _('No failures recorded.')))
+		], _('The newest 100 failures are kept (a few KiB on flash). Traffic dumps take memory, so only the newest ones fitting in %d MiB stay, and none survive a reboot.').format(Math.round(((this.st.capture || {}).limit || 16777216) / 1048576)));
 	},
 
 	captureSection() {
