@@ -289,10 +289,17 @@ function snapshot(inc) {
 		return err;
 	inc.dump = dest;
 	inc.dump_size = stat(dest)?.size ?? 0;
-	/* keep the newest few snapshots */
+	/* keep the newest few snapshots, and no more bytes than the ring itself:
+	   /tmp is RAM. The newest one always stays. */
+	const cfg = config();
+	const budget = cfg.ring_files * cfg.ring_mb * 1048576;
 	const snaps = sort(filter(lsdir(SNAP) ?? [], (f) => match(f, /\.pcap$/)), (a, b) => +split(b, '.')[0] - +split(a, '.')[0]);
-	for (let f in slice(snaps, KEEP_SNAPSHOTS))
-		unlink(`${SNAP}/${f}`);
+	let used = 0;
+	for (let i = 0; i < length(snaps); i++) {
+		used += stat(`${SNAP}/${snaps[i]}`)?.size ?? 0;
+		if (i > 0 && (i >= KEEP_SNAPSHOTS || used > budget))
+			unlink(`${SNAP}/${snaps[i]}`);
+	}
 	return null;
 }
 

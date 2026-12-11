@@ -64,7 +64,7 @@ function check_provider(name, ctl) {
 	if (r.code != 204 && r.code != 200 && r.code != 0)
 		return null;
 	const t0 = time();
-	let proxies = null;
+	let proxies = null, was = -1, still = 0, again = 0;
 	while (time() - t0 < 900) {
 		sh('sleep 5');
 		proxies = vpn.api('GET', `/providers/proxies/${name}`, null, 30, ctl).data?.proxies;
@@ -76,6 +76,15 @@ function check_provider(name, ctl) {
 				left++;
 		if (!left)
 			break;
+		/* Mihomo ignores a check asked for while its own one runs (as just
+		   after a start): when nothing moves for 30 s, ask again */
+		still = left == was ? still + 1 : 0;
+		was = left;
+		if (still >= 6 && again < 3) {
+			again++;
+			still = 0;
+			vpn.api('GET', `/providers/proxies/${name}/healthcheck`, null, 900, ctl);
+		}
 	}
 	return proxies;
 }

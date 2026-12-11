@@ -78,8 +78,11 @@ if [ -x /etc/init.d/nikki ]; then
 		cp root/usr/share/svcpanel/vpn/ru-direct-domains.txt /etc/nikki/run/rules/ru-direct-domains.txt
 	# Nikki settings this setup relies on (baseline/08-vpn.xml D-VPN-PROFILE):
 	# the router's own traffic stays direct; the WAN has no IPv6, but phones
-	# ask the router's IPv6 address for DNS first, so DNS over IPv6 is taken too
-	for kv in config.profile=file:home.yaml proxy.router_proxy=0 proxy.ipv6_proxy=0 		proxy.ipv4_dns_hijack=1 proxy.ipv6_dns_hijack=1 mixin.ipv6=0 mixin.dns_ipv6=0 mixin.dns_respect_rules=1; do
+	# ask the router's IPv6 address for DNS first, so DNS over IPv6 is taken too;
+	# Go keeps the heap of the hourly server check unless told to give it back
+	for kv in config.profile=file:home.yaml proxy.router_proxy=0 proxy.ipv6_proxy=0 \
+		proxy.ipv4_dns_hijack=1 proxy.ipv6_dns_hijack=1 mixin.ipv6=0 mixin.dns_ipv6=0 \
+		mixin.dns_respect_rules=1 procd.env_go_mem_limit=128MiB; do
 		[ "$(uci -q get nikki.${kv%%=*})" = "${kv#*=}" ] || { uci set nikki.$kv; profile_changed=1; }
 	done
 	# the sniffer may read a domain for the rules but must not rewrite where a
