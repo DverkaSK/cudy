@@ -68,6 +68,27 @@ if [ -x /etc/init.d/nikki ]; then
 	profile_changed=0
 	cmp -s root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml || profile_changed=1
 	cp root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml
+	# the sniffer may read a domain for the rules but must not rewrite where a
+	# connection goes: a device's own VPN (VLESS Reality shows a borrowed SNI)
+	# has to reach its real server
+	i=0
+	while uci -q get nikki.@sniff[$i] >/dev/null; do
+		[ "$(uci -q get nikki.@sniff[$i].overwrite_destination)" = 0 ] || {
+			uci set nikki.@sniff[$i].overwrite_destination=0
+			profile_changed=1
+		}
+		i=$((i + 1))
+	done
+	# a device's own VPN wins: Nikki bypasses every real address except the
+	# ranges the profile sends to the VPN; fake-IP addresses still reach it
+	want=$(grep -v '^#' root/usr/share/svcpanel/vpn/direct-ipv4.txt)
+	have=$(uci -q get nikki.proxy.reserved_ip)
+	if [ "$(echo $want)" != "$(echo $have)" ]; then
+		uci -q delete nikki.proxy.reserved_ip
+		for n in $want; do uci add_list nikki.proxy.reserved_ip="$n"; done
+		profile_changed=1
+	fi
+	uci commit nikki
 	at=$(uci -q get svcpanel.vpn.refresh_at || echo 03:00)
 	h=$(( ${at%%:*} + 0 )); m=$(( ${at##*:} + 0 ))
 	every=$(uci -q get svcpanel.vpn.scan_every || echo 60)
@@ -76,7 +97,7 @@ if [ -x /etc/init.d/nikki ]; then
 	echo "$scan_cron /usr/libexec/vpn-refresh scan >/dev/null 2>&1" >> /etc/crontabs/root
 	if [ ! -s /etc/nikki/run/providers/quattro.yaml ]; then
 		echo "note: no server list yet; set svcpanel.vpn.sub_url and run /usr/libexec/vpn-refresh sub"
-	elif [ "$profile_changed" = 1 ] && [ "$(uci -q get nikki.config.profile)" = file:home.yaml ]; then
+	elif [ "$profile_changed" = 1 ] && pidof mihomo >/dev/null && [ "$(uci -q get nikki.config.profile)" = file:home.yaml ]; then
 		/etc/init.d/nikki restart >/dev/null 2>&1 || true
 	fi
 fi

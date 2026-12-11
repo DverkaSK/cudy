@@ -1,4 +1,7 @@
 # Home VPN profile for Nikki (baseline/08-vpn.xml D-VPN-PROFILE).
+# Only connections to fake-IP addresses (names resolved by the router) and to
+# the vpn-ip ranges reach these rules: the rest bypasses the router's VPN, so
+# a device's own VPN wins (D-VPN-DEVICE-FIRST, direct-ipv4.txt).
 # Servers come from the subscription; /usr/libexec/vpn-refresh downloads it,
 # tests it and writes ./providers/quattro.yaml. Groups and rules are ours.
 mode: rule
@@ -133,5 +136,4 @@ rules:
   - RULE-SET,ru-whitelist,DIRECT
   - RULE-SET,ru-domains,DIRECT
   - RULE-SET,ru-ip,DIRECT
-  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT
   - MATCH,VPN
