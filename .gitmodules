@@ -11,3 +11,10 @@
 [submodule "led-schedule"]
 	path = led-schedule
 	url = https://github.com/lebvmikhail/cudy-wr3000u-led-schedule
+[submodule "nikki"]
+	path = nikki
+	url = https://github.com/nikkinikki-org/OpenWrt-nikki
+[submodule "mihomo"]
+	path = mihomo
+	url = https://github.com/MetaCubeX/mihomo
+	shallow = true
