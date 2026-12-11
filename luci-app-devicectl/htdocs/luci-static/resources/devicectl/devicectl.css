@@ -76,12 +76,11 @@
 .dc-off { color: var(--dc-muted); }
 
 .dc-card-meta { display: flex; flex-wrap: wrap; gap: .35rem .9rem; color: var(--dc-muted); font-size: .85rem; }
-.dc-marks { display: flex; flex-wrap: wrap; gap: .35rem; min-height: 1.4rem; margin-top: auto; }
+.dc-marks { display: flex; flex-wrap: wrap; gap: .25rem .9rem; min-height: 1.2rem; margin-top: auto; align-items: center; }
 .dc-card-meta { flex-wrap: nowrap !important; overflow: hidden; white-space: nowrap; }
-.dc-mark {
-	font-size: .75rem; padding: .1rem .5rem; border-radius: 999px;
-	border: 1px solid var(--dc-border); color: var(--dc-muted);
-}
+.dc-mark { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; color: var(--dc-muted); }
+.dc-mark-icon { display: inline-flex; width: .85rem; height: .85rem; }
+.dc-mark-icon svg { width: 100%; height: 100%; }
 .dc-empty { color: var(--dc-muted); }
 
 .dc-pill {
@@ -117,7 +116,7 @@
 /* speed, block and traffic */
 .dc-card-rate { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
 	font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--dc-muted); }
-.dc-mark-blocked { color: var(--dc-bad); border-color: var(--dc-bad); }
+.dc-mark-blocked { color: var(--dc-bad); }
 .dc-state-blocked { color: var(--dc-bad); }
 .dc-panel h3 + p { margin-top: 0; }
 .dc-panel h3:not(:first-child) { margin-top: 1.25rem; }
@@ -166,5 +165,5 @@ i.dc-seg-up { background: var(--dc-up); }
 .dc-table { width: 100%; margin-top: .75rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .dc-table th, .dc-table td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--dc-border); }
 
-.dc-mark-vpn { color: var(--dc-accent); border-color: var(--dc-muted); font-weight: 500; }
+.dc-mark-vpn { color: var(--dc-accent); }
 .dc-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }

@@ -81,6 +81,14 @@ function speedText(v) {
 	return v > 0 ? _('%s MiB/s').format(String(+v.toFixed(2))) : _('no limit');
 }
 
+function globe() {
+	const el = E('span', { 'class': 'dc-mark-icon' });
+	el.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+		'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/>' +
+		'<path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+	return el;
+}
+
 /* chevron for the pill links */
 function chevron(dir) {
 	const el = E('span', { 'class': 'dc-chev' });
@@ -247,7 +255,7 @@ return view.extend({
 				_('Random hardware address: if the device changes it, it shows up as a new device without its settings.') },
 				_('random MAC')));
 		if (this.vpnMacs[d.mac.toLowerCase()])
-			marks.push(E('span', { 'class': 'dc-mark dc-mark-vpn' }, _('VPN')));
+			marks.unshift(E('span', { 'class': 'dc-mark dc-mark-vpn', 'title': _("Goes through the router's VPN") }, [ globe(), _('VPN') ]));
 		if (d.limit_down > 0)
 			marks.push(E('span', { 'class': 'dc-mark' }, '↓ %.2f MiB/s'.format(d.limit_down / 100)));
 		if (d.limit_up > 0)
