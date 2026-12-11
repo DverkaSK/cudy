@@ -11,6 +11,8 @@
 	--dc-accent-fg: var(--primary-foreground, #fff);
 	--dc-raised: var(--muted, rgba(127, 127, 127, .06));
 	--dc-hover: var(--hover, rgba(127, 127, 127, .1));
+	/* controls (speed sliders) use the theme's blue, like its switches */
+	--dc-control: var(--accent, #2563eb);
 	--dc-muted: var(--text-muted, #6b7280);
 	--dc-radius: var(--radius-base, 10px);
 	--dc-ok: #16a34a;
@@ -128,16 +130,16 @@
 .dc-panel .dc-numwrap input.dc-num { width: 5rem; text-align: right; }
 .dc-range {
 	-webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 6px; border-radius: 999px; margin: 0;
-	background: linear-gradient(to right, var(--dc-accent) var(--p, 100%), var(--dc-border) var(--p, 100%)); cursor: pointer;
+	background: linear-gradient(to right, var(--dc-control) var(--p, 100%), var(--dc-border) var(--p, 100%)); cursor: pointer;
 }
 .dc-range::-webkit-slider-thumb {
 	-webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff;
-	border: 2px solid var(--dc-accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); transition: transform .1s;
-	background: var(--dc-accent-fg);
+	border: 2px solid var(--dc-control); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); transition: transform .1s;
+	background: #fff;
 }
-.dc-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--dc-accent-fg); border: 2px solid var(--dc-accent); }
+.dc-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--dc-control); }
 .dc-range:active::-webkit-slider-thumb { transform: scale(1.15); }
-.dc-range:focus-visible { outline: 2px solid var(--dc-accent); outline-offset: 4px; }
+.dc-range:focus-visible { outline: 2px solid var(--dc-control); outline-offset: 4px; }
 [data-rate] { font-variant-numeric: tabular-nums; white-space: pre; }
 
 .dc-usage { grid-column: 1 / -1; position: relative; }
