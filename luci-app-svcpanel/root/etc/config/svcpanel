@@ -3,3 +3,12 @@ config logs 'logs'
 	# lines older than this many days go, and at most this many lines stay
 	option days '3'
 	option lines '2000'
+
+config vpn 'vpn'
+	# VPN subscription (baseline/08-vpn.xml). The URL is a secret: set it on
+	# the router only, never in this repository.
+	option sub_url ''
+	# nightly refresh with a test before use, and the hourly server check;
+	# install.sh writes both into root's crontab
+	option refresh_at '03:00'
+	option scan_every '60'

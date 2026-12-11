@@ -40,5 +40,21 @@
 				"luci-app-svcpanel"
 			]
 		}
+	},
+	"admin/services/svc-vpn": {
+		"title": "VPN",
+		"order": 4,
+		"action": {
+			"type": "view",
+			"path": "svcpanel/vpn"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-svcpanel"
+			],
+			"fs": {
+				"/etc/init.d/nikki": "executable"
+			}
+		}
 	}
 }

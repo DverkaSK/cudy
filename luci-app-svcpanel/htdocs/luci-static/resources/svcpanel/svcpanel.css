@@ -158,3 +158,22 @@
 .sp-field:empty { display: none; }
 .sp-strategy .sp-field, .sp-root .cbi-value-field > .sp-field:has(> .cbi-checkbox:only-child) { justify-content: flex-end; }
 @media (max-width: 680px) { .sp-field { justify-content: flex-start; } }
+
+/* ---- VPN page ---- */
+
+.sp-chip {
+	display: inline-block; margin: 0 .35rem .3rem 0; padding: .15rem .6rem; border-radius: 999px;
+	font-size: .85rem; background: color-mix(in srgb, var(--sp-muted) 12%, transparent);
+}
+.sp-vpn-current { font-weight: 500; }
+.sp-servers { max-height: 32rem; overflow: auto; border: 1px solid var(--sp-border); border-radius: 12px; }
+.sp-server-table { margin: 0; }
+.sp-server-table th { position: sticky; top: 0; background: var(--sp-surface); z-index: 1; }
+.sp-server-table tr.sp-current td { background: color-mix(in srgb, var(--sp-ok) 10%, transparent); }
+.sp-server-table tr.bad td:first-child { color: var(--sp-muted); }
+.sp-server-table td:last-child { text-align: right; white-space: nowrap; }
+@media (max-width: 680px) {
+	.sp-servers { max-height: 70vh; }
+	.sp-server-table th:nth-child(5) { display: none; }
+	.sp-server-table td:nth-child(5) { display: none; }
+}

@@ -14,6 +14,7 @@
 
 const callZ2 = rpc.declare({ object: 'luci.svcpanel', method: 'z2_get', expect: { '': {} } });
 const callNm = rpc.declare({ object: 'luci.svcpanel', method: 'nm_status', expect: { '': {} } });
+const callVpn = rpc.declare({ object: 'luci.svcpanel', method: 'vpn_status', params: [ 'brief' ], expect: { '': {} } });
 
 const soft = (p) => p.catch(() => ({}));
 
@@ -31,7 +32,7 @@ return view.extend({
 	busy: {},
 
 	load() {
-		return Promise.all([ sp.callStates(), soft(callZ2()), soft(callNm()) ]);
+		return Promise.all([ sp.callStates(), soft(callZ2()), soft(callNm()), soft(callVpn(true)) ]);
 	},
 
 	accept(r) {
@@ -47,6 +48,7 @@ return view.extend({
 		this.data = st;
 		this.z2 = r[1] || {};
 		this.nm = r[2] || {};
+		this.vpn = r[3] || {};
 	},
 
 	refresh() {
@@ -116,6 +118,16 @@ return view.extend({
 				_('Telegram from the router'),
 				!t ? '—' : t.status == 0 ? (t.ms ? _('%d ms').format(t.ms) : _('answers')) : t.status == 1 ? E('span', { 'class': 'sp-bad-text' }, _('no answer')) : _('not checked'),
 				t ? _('checked %s ago').format(ago((this.nm.now || 0) - this.nm.last.t)) : ''
+			];
+		}
+		if (f.id == 'vpn') {
+			const v = this.vpn, cur = v.current || {}, ls = (v.state || {}).last_scan;
+			if (!v.running)
+				return [ _('Server'), _('not running'), '' ];
+			return [
+				v.mode == 'manual' ? _('Server (chosen by hand)') : _('Server'),
+				cur.name == 'DIRECT' ? E('span', { 'class': 'sp-bad-text' }, _('none: direct')) : (cur.name || '—'),
+				[ cur.delay ? _('%d ms').format(cur.delay) : '', ls && ls.ok ? (cur.delay ? ' · ' : '') + _('%d of %d servers work').format(ls.working, ls.total) : '' ].join('')
 			];
 		}
 		if (f.id == 'netmon') {

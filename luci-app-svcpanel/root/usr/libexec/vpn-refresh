@@ -1,0 +1,245 @@
+#!/usr/bin/ucode
+// vpn-refresh sub   download the subscription, test every server in it
+//                   through a temporary Mihomo, and only if some work, swap
+//                   the list in (baseline/08-vpn.xml R-SUB-REFRESH,
+//                   R-KEEP-CURRENT, R-TEST-NEW)
+// vpn-refresh scan  test every server of the current list (R-HEALTH)
+//
+// Cron runs "sub" nightly and "scan" hourly; the Services panel starts them
+// on demand. Messages go to the system log with the tag "vpn".
+
+'use strict';
+
+import { readfile, writefile, unlink, mkdir, popen, access, rename } from 'fs';
+import { cursor } from 'uci';
+import * as vpn from 'svcpanel.vpn';
+
+const what = ARGV[0];
+const TEST_DIR = `${vpn.RUN_DIR}/test`;
+const TEST_CTL = { base: 'http://127.0.0.1:9091', secret: '' };
+
+function sh(cmd) {
+	const fd = popen(`${cmd} 2>&1`);
+	const out = fd ? fd.read('all') : '';
+	const rc = fd ? fd.close() : 1;
+	return { rc: rc, out: trim(out) };
+}
+
+function q(s) {
+	return `'${replace(`${s}`, /'/g, `'\\''`)}'`;
+}
+
+function log(msg, level) {
+	sh(`logger -t vpn -p daemon.${level ?? 'info'} ${q(msg)}`);
+	print(msg, '\n');
+}
+
+function pid() {
+	return split(readfile('/proc/self/stat') ?? '0', ' ')[0];
+}
+
+function last(p) {
+	const h = p?.history ?? [];
+	return length(h) ? h[-1] : null;
+}
+
+/* a server works when its last check got an answer (delay > 0) */
+function tally(proxies) {
+	let ok = 0;
+	for (let p in proxies ?? [])
+		if (last(p)?.delay > 0)
+			ok++;
+	return { total: length(proxies ?? []), working: ok };
+}
+
+/* Test every server of a provider through a controller and return its
+   proxies. Then wait until every server has a result newer than the start. */
+function check_provider(name, ctl) {
+	const since = trim(sh('date -u +%Y-%m-%dT%H:%M:%S').out);
+	/* some Mihomo builds answer at once and check in the background, others
+	   answer when done and stop if the request is dropped: wait up to 15 min */
+	const r = vpn.api('GET', `/providers/proxies/${name}/healthcheck`, null, 900, ctl);
+	if (r.code != 204 && r.code != 200 && r.code != 0)
+		return null;
+	const t0 = time();
+	let proxies = null;
+	while (time() - t0 < 900) {
+		sh('sleep 5');
+		proxies = vpn.api('GET', `/providers/proxies/${name}`, null, 30, ctl).data?.proxies;
+		if (proxies == null)
+			return null;
+		let left = 0;
+		for (let p in proxies)
+			if ((last(p)?.time ?? '') < since)
+				left++;
+		if (!left)
+			break;
+	}
+	return proxies;
+}
+
+/* Test a downloaded list in a temporary Mihomo that carries no traffic. */
+function test_list(file) {
+	sh(`rm -rf ${TEST_DIR}`);
+	mkdir(TEST_DIR);
+	sh(`cp ${q(file)} ${TEST_DIR}/list.yaml`);
+	writefile(`${TEST_DIR}/config.yaml`, `mode: rule
+log-level: silent
+ipv6: false
+external-controller: 127.0.0.1:9091
+geo-auto-update: false
+profile:
+  store-selected: false
+  store-fake-ip: false
+proxy-providers:
+  new:
+    type: file
+    path: ./list.yaml
+    health-check:
+      enable: true
+      url: ${vpn.TEST_URL}
+      interval: 86400
+      timeout: 4000
+      lazy: true
+proxy-groups:
+  - name: ALL
+    type: select
+    use: [new]
+rules:
+  - MATCH,DIRECT
+`);
+	const p = sh(`/usr/bin/mihomo -d ${TEST_DIR} -f ${TEST_DIR}/config.yaml >${TEST_DIR}/log 2>&1 & echo $!`).out;
+	let up = false;
+	/* the API answers before the provider is loaded: wait for the provider */
+	for (let i = 0; i < 40 && !up; i++) {
+		up = vpn.api('GET', '/providers/proxies/new', null, 5, TEST_CTL).code == 200;
+		if (!up)
+			sh('sleep 0.5');
+	}
+	let proxies = null;
+	if (up)
+		proxies = check_provider('new', TEST_CTL);
+	else
+		log(`test instance did not start: ${sh(`tail -n 3 ${TEST_DIR}/log`).out}`, 'warn');
+	sh(`kill ${+p}`);
+	sh('sleep 1');
+	sh(`kill -9 ${+p}`);
+	sh(`rm -rf ${TEST_DIR}`);
+	return up ? proxies : null;
+}
+
+function names(file) {
+	const r = sh(`yq -r '.proxies[].name' ${q(file)}`);
+	return r.rc ? null : filter(split(r.out, '\n'), length);
+}
+
+function userinfo(headers) {
+	const m = match(headers ?? '', /[Ss]ubscription-[Uu]serinfo: *([^\r\n]*)/);
+	if (!m)
+		return null;
+	const out = {};
+	for (let kv in split(m[1], ';')) {
+		const p = match(trim(kv), /^([a-z]+)=([0-9]+)$/);
+		if (p)
+			out[p[1]] = +p[2];
+	}
+	return out;
+}
+
+function scan() {
+	const t = time();
+	const proxies = check_provider(vpn.PROVIDER);
+	if (proxies == null) {
+		log('server check skipped: the VPN is not running', 'warn');
+		vpn.write_state({ last_scan: { t: t, ok: false, msg: 'the VPN is not running' } });
+		return 1;
+	}
+	const n = tally(proxies);
+	vpn.write_state({ last_scan: { t: t, ok: true, total: n.total, working: n.working, took: time() - t } });
+	log(`server check: ${n.working} of ${n.total} servers work (${time() - t} s)`);
+	return 0;
+}
+
+function refresh_sub() {
+	const url = cursor().get('svcpanel', 'vpn', 'sub_url');
+	const t = time();
+	const fail = (msg) => {
+		log(`subscription refresh failed, the current list stays: ${msg}`, 'warn');
+		vpn.write_state({ last_refresh: { t: t, ok: false, msg: msg } });
+		return 1;
+	};
+	if (!length(url))
+		return fail('no subscription URL in /etc/config/svcpanel (vpn.sub_url)');
+
+	const tmp = `${vpn.RUN_DIR}/new.yaml`, hdr = `${vpn.RUN_DIR}/new.headers`;
+	unlink(tmp);
+	const dl = sh(`curl -sS -m 60 -A clash.meta -D ${hdr} -o ${tmp} -w '%{http_code}' ${q(url)}`);
+	const headers = readfile(hdr);
+	unlink(hdr);
+	if (dl.rc || !match(dl.out, /200$/)) {
+		unlink(tmp);
+		return fail(dl.rc ? `download error (curl ${dl.rc})` : `server answered ${substr(dl.out, -3)}`);
+	}
+	const list = names(tmp);
+	if (!list || !length(list)) {
+		unlink(tmp);
+		return fail('the download has no servers');
+	}
+
+	log(`subscription downloaded: ${length(list)} servers, testing them`);
+	const tested = test_list(tmp);
+	if (tested == null) {
+		unlink(tmp);
+		return fail('could not start the test instance of Mihomo');
+	}
+	const n = tally(tested);
+	if (!n.working) {
+		unlink(tmp);
+		return fail(`none of the ${n.total} new servers answered`);
+	}
+
+	const old = access(vpn.PROVIDER_FILE) ? (names(vpn.PROVIDER_FILE) ?? []) : [];
+	const had = {}, has = {};
+	for (let x in old) had[x] = true;
+	for (let x in list) has[x] = true;
+	const added = length(filter(list, (x) => !had[x]));
+	const removed = length(filter(old, (x) => !has[x]));
+
+	mkdir('/etc/nikki/run/providers');
+	sh(`cp ${tmp} ${vpn.PROVIDER_FILE}.new && chmod 600 ${vpn.PROVIDER_FILE}.new`);
+	rename(`${vpn.PROVIDER_FILE}.new`, vpn.PROVIDER_FILE);
+	unlink(tmp);
+
+	/* reload the list in the running Mihomo; open connections keep their server */
+	const re = vpn.api('PUT', `/providers/proxies/${vpn.PROVIDER}`, null, 30);
+	const live = re.code == 204 || re.code == 200;
+	vpn.write_state({
+		last_refresh: { t: t, ok: true, total: n.total, working: n.working, added: added, removed: removed,
+			msg: live ? null : 'saved; Mihomo picks it up when it starts' },
+		sub_info: userinfo(headers)
+	});
+	log(`subscription refreshed: ${n.working} of ${n.total} servers work, ${added} new, ${removed} gone`);
+	if (live)
+		scan();
+	return 0;
+}
+
+if (what != 'sub' && what != 'scan') {
+	warn('usage: vpn-refresh sub|scan\n');
+	exit(2);
+}
+mkdir(vpn.RUN_DIR);
+if (vpn.busy()) {
+	log(`vpn-refresh ${what}: another job is running, skipped`);
+	exit(0);
+}
+writefile(vpn.LOCK, `${what} ${pid()} ${time()}\n`);
+let rc = 1;
+try {
+	rc = what == 'sub' ? refresh_sub() : scan();
+}
+catch (e) {
+	log(`vpn-refresh ${what} failed: ${e}`, 'err');
+}
+unlink(vpn.LOCK);
+exit(rc);

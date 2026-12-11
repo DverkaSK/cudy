@@ -40,7 +40,7 @@
   <tasks>
     <task id="T-SVC-BUILD" status="done">Build and install <c>luci-app-svcpanel</c>; Playwright tests in <c>luci-app-svcpanel/tests/ui</c> (layout in dark/light × desktop/phone; switching, strategy change and rollback, logs, a simulated failure with its dump) pass on 2026-12-10.</task>
     <task id="T-SVC-THEME" status="todo">Offer the Services click behaviour (F-SVC-MENU) and the Devices icon to luci-theme-outline upstream; show the pull request to the owner first.</task>
-    <task id="T-SVC-VPN" status="todo" depends="T-SVC-BUILD">Add a VPN tile once the VPN is set up (08-vpn.xml).</task>
+    <task id="T-SVC-VPN" status="done" depends="T-SVC-BUILD">VPN tile and page (08-vpn.xml T-VPN-PAGE), 2026-12-11.</task>
   </tasks>
 
   <related>

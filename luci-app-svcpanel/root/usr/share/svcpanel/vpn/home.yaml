@@ -1,0 +1,137 @@
+# Home VPN profile for Nikki (baseline/08-vpn.xml D-VPN-PROFILE).
+# Servers come from the subscription; /usr/libexec/vpn-refresh downloads it,
+# tests it and writes ./providers/quattro.yaml. Groups and rules are ours.
+mode: rule
+log-level: warning
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: off
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  respect-rules: true
+  default-nameserver: [77.88.8.8, 77.88.8.1]
+  proxy-server-nameserver: [77.88.8.8, 77.88.8.1]
+  direct-nameserver: [77.88.8.8, 77.88.8.1]
+  nameserver: [https://1.1.1.1/dns-query, https://8.8.8.8/dns-query]
+  nameserver-policy:
+    "rule-set:ru-whitelist,ru-domains": [77.88.8.8, 77.88.8.1]
+
+proxy-providers:
+  quattro:
+    type: file
+    path: ./providers/quattro.yaml
+    health-check:
+      enable: true
+      url: http://www.gstatic.com/generate_204
+      interval: 3600
+      timeout: 4000
+      lazy: true
+
+proxy-groups:
+  # what the panel switches: AUTO, or one server chosen by hand
+  - name: VPN
+    type: select
+    proxies: [AUTO]
+    use: [quattro]
+  # the best European server; LTE ones if all fail; direct if nothing works
+  - name: AUTO
+    type: fallback
+    proxies: [EU, LTE, DIRECT]
+    url: http://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 3000
+  - name: EU
+    type: url-test
+    use: [quattro]
+    filter: "^(🇩🇪|🇳🇱|🇫🇮|🇸🇪|🇪🇪|🇱🇻|🇱🇹|🇵🇱|🇳🇴|🇨🇭|🇦🇹|🇬🇧|🇫🇷)"
+    exclude-filter: "LTE"
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 100
+    timeout: 3000
+    max-failed-times: 3
+    lazy: false
+  - name: LTE
+    type: url-test
+    use: [quattro]
+    filter: "LTE Авто"
+    exclude-filter: "🇷🇺|🇧🇾|🇰🇿"
+    url: http://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 150
+    timeout: 5000
+    lazy: true
+
+rule-providers:
+  ru-whitelist:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite@202604152235/release/mihomo/whitelist.mrs
+    interval: 86400
+    path: ./rules/ru-whitelist.mrs
+  ru-domains:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://github.com/MetaCubeX/meta-rules-dat/raw/meta/geo/geosite/category-ru.mrs
+    interval: 86400
+    path: ./rules/ru-domains.mrs
+  ru-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://github.com/MetaCubeX/meta-rules-dat/raw/meta/geo/geoip/ru.mrs
+    interval: 86400
+    path: ./rules/ru-ip.mrs
+  vpn-domains:
+    type: inline
+    behavior: domain
+    payload:
+      - "+.instagram.com"
+      - "+.cdninstagram.com"
+      - "+.facebook.com"
+      - "+.fbcdn.net"
+      - "+.whatsapp.com"
+      - "+.whatsapp.net"
+      - "+.threads.net"
+      - "+.tiktok.com"
+      - "+.tiktokv.com"
+      - "+.tiktokcdn.com"
+      - "+.tiktokcdn-eu.com"
+      - "+.byteoversea.com"
+      - "+.ibytedtos.com"
+      - "+.ttwstatic.com"
+      - "+.telegram.org"
+      - "+.t.me"
+      - "+.2ip.ru"
+  vpn-ip:
+    type: inline
+    behavior: ipcidr
+    payload:
+      - 57.144.0.0/14
+      - 31.13.64.0/18
+      - 157.240.0.0/16
+      - 91.105.192.0/23
+      - 91.108.4.0/22
+      - 91.108.8.0/22
+      - 91.108.12.0/22
+      - 91.108.16.0/22
+      - 91.108.20.0/22
+      - 91.108.56.0/22
+      - 95.161.64.0/20
+      - 149.154.160.0/20
+      - 185.76.151.0/24
+
+rules:
+  - RULE-SET,vpn-domains,VPN
+  - RULE-SET,vpn-ip,VPN,no-resolve
+  - RULE-SET,ru-whitelist,DIRECT
+  - RULE-SET,ru-domains,DIRECT
+  - RULE-SET,ru-ip,DIRECT
+  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT
+  - MATCH,VPN

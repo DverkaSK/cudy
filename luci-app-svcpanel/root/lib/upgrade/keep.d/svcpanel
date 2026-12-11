@@ -14,3 +14,5 @@
 /www/luci-static/resources/svcpanel/
 /opt/zapret2/config.svcpanel-prev
 /lib/upgrade/keep.d/svcpanel
+/etc/vpn/
+/usr/libexec/vpn-refresh

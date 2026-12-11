@@ -4,9 +4,10 @@
 const { chromium } = require('playwright');
 const [sid, out] = process.argv.slice(2);
 const BASE = 'http://192.168.1.1/cgi-bin/luci/admin/services/';
-const PAGES = { overview: '.sp-card', 'svc-zapret2': '.sp-strategy', 'svc-netmon': '.sp-chain' };
+const PAGES = { overview: '.sp-card', 'svc-zapret2': '.sp-strategy', 'svc-netmon': '.sp-chain', 'svc-vpn': '.sp-server-table' };
 (async () => {
-  const browser = await chromium.launch();
+  // PW_CHROMIUM: a cached browser when the bundled one is missing
+  const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
   const errors = [];
   for (const scheme of ['dark', 'light']) for (const [dev, vp] of [['desktop', { width: 1366, height: 860 }], ['phone', { width: 390, height: 844 }]]) {
     const ctx = await browser.newContext({ viewport: vp, colorScheme: scheme });
@@ -57,7 +58,7 @@ const PAGES = { overview: '.sp-card', 'svc-zapret2': '.sp-strategy', 'svc-netmon
   const cards = await page.$$eval('.sp-card', t => t.map(x => x.getAttribute('data-id')));
   if (!cards.includes('zapret2') || !cards.includes('tg-ws-proxy-rs')) errors.push(`cards: ${cards.join(', ')}`);
   // a card opens its service's page: zapret2 and the monitor here, the Telegram proxy's own LuCI page
-  for (const [id, url] of [['zapret2', /svc-zapret2$/], ['tg-ws-proxy-rs', /services\/tg-ws-proxy-rs$/], ['netmon', /svc-netmon$/]]) {
+  for (const [id, url] of [['zapret2', /svc-zapret2$/], ['tg-ws-proxy-rs', /services\/tg-ws-proxy-rs$/], ['netmon', /svc-netmon$/], ['vpn', /svc-vpn$/]]) {
     await page.goto('http://192.168.1.1/cgi-bin/luci/admin/services/overview', { waitUntil: 'networkidle' });
     await page.click(`.sp-card[data-id="${id}"] .sp-inset`);
     await page.waitForURL(url, { timeout: 10000 }).catch(() => errors.push(`${id} card opens ${page.url()}`));

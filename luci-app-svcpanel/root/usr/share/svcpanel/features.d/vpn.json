@@ -1,0 +1,18 @@
+{
+	"id": "vpn",
+	"order": 5,
+	"name": "nikki",
+	"title": "VPN",
+	"description": "Sends foreign sites of chosen devices through a server from the VLESS subscription; Russian sites go directly.",
+	"icon": "globe",
+	"init": "nikki",
+	"page": "admin/services/svc-vpn",
+	"log_tags": [
+		"vpn"
+	],
+	"log_files": [
+		"/var/log/nikki/app.log",
+		"/var/log/nikki/core.log"
+	],
+	"off_warning": "Devices on the VPN list go directly again: Instagram, TikTok and other sites blocked by address stop opening."
+}

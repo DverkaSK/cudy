@@ -6,6 +6,7 @@ import { cursor } from 'uci';
 import { states, toggle, restart, logs, find } from 'svcpanel.features';
 import * as z2 from 'svcpanel.zapret2';
 import * as nm from 'svcpanel.netmon';
+import * as vpn from 'svcpanel.vpn';
 
 function fail(code, message) {
 	return { error: code, message: message ?? code };
@@ -88,6 +89,28 @@ const methods = {
 		call: function(req) {
 			const r = nm.export_dump(`${req.args.what}`, req.args.minutes);
 			return r.error ? fail('export_failed', r.error) : r;
+		}
+	},
+
+	vpn_status: {
+		args: { brief: false },
+		call: (req) => vpn.status(!!req.args.brief)
+	},
+
+	vpn_select: {
+		args: { name: '' },
+		call: function(req) {
+			const name = `${req.args.name ?? ''}`;
+			const err = vpn.select(length(name) ? name : null);
+			return err ? fail('select_failed', err) : { ok: true };
+		}
+	},
+
+	vpn_run: {
+		args: { what: '' },
+		call: function(req) {
+			const err = vpn.run(`${req.args.what}`);
+			return err ? fail('run_failed', err) : { ok: true };
 		}
 	},
 

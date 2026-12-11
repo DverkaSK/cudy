@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="vpn" version="2" status="draft" updated="2026-12-09">
+<spec id="vpn" version="3" status="draft" updated="2026-12-11">
   <title>VPN: foreign traffic through a VLESS subscription</title>
   <summary>All foreign traffic leaves through a VLESS server from the owner's subscription. The router refreshes the subscription every night, tests the servers through the tunnel and switches only to a server that works. During the day it keeps a short list of working servers and fails over to the next one when the current one dies. An optional kill switch blocks foreign traffic instead of letting it leave directly while no server works.</summary>
 
@@ -20,7 +20,12 @@
     <fact id="F-TIKTOK-SLOW" status="verified">On 2026-12-10 TikTok was reachable from home without the VPN (API, CDN and the site answered in about 0.1 s; the phone pulled video from Akamai at about 5.5 Mbit/s while the line gave 59-91 Mbit/s), yet videos in a profile loaded very slowly. The owner reports no such problem through a VPN. TikTok limits Russian addresses, so it goes through the VPN.</fact>
     <fact id="F-MIHOMO" status="reported" sources="S-NIKKI S-FALLBACK">Mihomo (Clash Meta) loads servers from subscriptions (<c>proxy-providers</c>) on a schedule and has <c>url-test</c> groups (lowest delay) and <c>fallback</c> groups (first working in order), both driven by URL health checks. Its controller API can refresh a provider and run a health check.</fact>
     <fact id="F-NIKKI" status="reported" sources="S-NIKKI">Nikki is a transparent proxy for OpenWrt built on Mihomo, with a LuCI app and scheduled subscription updates. It needs OpenWrt 24.10 or later, kernel 5.13 or later and firewall4.</fact>
-    <fact id="F-PROVIDER-REPLACE" status="assumption">A plain <c>proxy-providers</c> refresh replaces the server list as it is. Nothing in the engines found so far tests a new list before it is used, or keeps the current server when the new list drops it. That logic has to be written here.</fact>
+    <fact id="F-NIKKI-FEED-BLOCKED" status="verified">On 2026-12-11 the router could not reach Nikki's feed at <c>nikkinikki.pages.dev</c>: the ISP cuts the TLS handshake. The packages were taken from the GitHub release bundle <c>nikki_aarch64_cortex-a53-openwrt-25.12.tar.gz</c> (v1.26.2: <c>mihomo-meta</c> 1.19.32, <c>nikki</c>, <c>luci-app-nikki</c>) and installed with <c>apk add --allow-untrusted</c>. Updates come the same way.</fact>
+    <fact id="F-SUB-FORMAT" status="verified">The subscription returns a full Mihomo profile: about 670 servers (VLESS and Hysteria2), one manual <c>select</c> group, the roscomvpn <c>whitelist.mrs</c> rule set sent directly and everything else through the VPN, with QUIC (UDP 443) rejected. It has no automatic server choice. Server names start with a country flag; names with "LTE" chain through a Russian mobile entry.</fact>
+    <fact id="F-VPN-WORKS" status="verified">On 2026-12-11, through Mihomo on the router: Instagram, TikTok and ChatGPT answer; ya.ru goes directly; the exit is Finland (Cloudflare trace); a 50 MB download ran at about 88 Mbit/s, the line speed (RK-VPN-SPEED did not materialise). Devices on the list get fake-IP answers (<c>198.18.0.0/16</c>) from the router. With Mihomo running about 177 MB of RAM stayed available.</fact>
+    <fact id="F-HEALTHCHECK" status="verified">Mihomo 1.19.32 checks a provider's servers 10 at a time with a URL test (<c>generate_204</c>, 4 s timeout). Through the controller API the check of the running instance stops when the request is dropped, while a fresh instance answers at once and checks in the background; before the first check every server reports <c>alive</c>. On 2026-12-11 a check of all 668 servers took about 90 s; 495 to 498 of them answered.</fact>
+    <fact id="F-TG-ORDER" status="verified">Nikki redirects LAN traffic at <c>dstnat + 1</c>, before tg-ws-proxy's transparent rule at <c>dstnat + 10</c>. For devices on the VPN list Telegram therefore goes through the VPN entirely (messages and calls); other devices keep tg-ws-proxy.</fact>
+    <fact id="F-PROVIDER-REPLACE" status="verified">A plain <c>proxy-providers</c> refresh replaces the server list as it is. Nothing in the engines found so far tests a new list before it is used, or keeps the current server when the new list drops it. That logic has to be written here: done in <c>vpn-refresh</c> (D-VPN-REFRESH).</fact>
   </facts>
 
   <decisions>
@@ -32,7 +37,7 @@
       <statement>Judge servers by a URL test through the tunnel, never by ICMP ping.</statement>
       <rationale>See the context: ping says nothing about whether VLESS gets through.</rationale>
     </decision>
-    <decision id="D-VPN-ENGINE" status="proposed" sources="S-NIKKI">
+    <decision id="D-VPN-ENGINE" status="accepted" sources="S-NIKKI">
       <statement>Use Nikki (Mihomo) as the engine, with a small script of our own for the nightly refresh and the switching rule.</statement>
       <rationale>It already has subscriptions, url-test and fallback groups, health checks and an API, so only the "test before use" logic and the LuCI switches are new.</rationale>
       <alternatives>
@@ -57,6 +62,14 @@
           <reason>Popular in Russia; how it refreshes subscriptions was not found. Check before choosing.</reason>
         </alternative>
       </alternatives>
+    </decision>
+    <decision id="D-VPN-PROFILE" status="accepted">
+      <statement>Nikki runs our own profile <c>/etc/nikki/profiles/home.yaml</c> (source: <c>luci-app-svcpanel/root/usr/share/svcpanel/vpn/home.yaml</c>): the subscription is a file <c>proxy-provider</c> that only <c>vpn-refresh</c> writes; group <c>VPN</c> is a <c>select</c> of <c>AUTO</c> and every server, so the panel can pick any server by hand; <c>AUTO</c> is a <c>fallback</c> of EU, LTE, then DIRECT; group <c>EU</c> is a <c>url-test</c> over European servers without "LTE" (about 46; tolerance 100 ms, every 5 minutes, 3 failures trigger a recheck); group <c>LTE</c> is a <c>url-test</c> over the "LTE Авто" servers outside Russia, Belarus and Kazakhstan (RK-WHITELIST); Rules: Meta, TikTok and Telegram (domains and address ranges) through the VPN; the roscomvpn whitelist, <c>geosite:category-ru</c> and <c>geoip:ru</c> directly; QUIC rejected; the rest through the VPN. DNS is fake-IP: Russian names resolve at Yandex DNS directly, the rest over DoH through the VPN. The router's own traffic is not proxied (<c>router_proxy=0</c>), IPv6 is off (the WAN has no IPv6). Only devices on the access-control list go through Nikki (R-VPN-ALLOW); at first this PC and the S25 phone.</statement>
+      <rationale>The subscription's own profile has no automatic choice. Testing all 670 servers every few minutes would load the router, so the test covers a nearby subset. DIRECT at the end of the fallback is the kill switch turned off until Q-ALL-DOWN is answered. Telegram via the VPN for listed devices follows from F-TG-ORDER and also covers R-VPN-TG-CALLS. The subscription URL lives only in <c>/etc/config/svcpanel</c> on the router (R-SUB-SECRET).</rationale>
+    </decision>
+    <decision id="D-VPN-REFRESH" status="accepted">
+      <statement><c>/usr/libexec/vpn-refresh sub</c> runs nightly at 03:00 from cron: it downloads the subscription, URL-tests every server in a temporary Mihomo that carries no traffic, and only if at least one answers writes the new list and reloads the provider; otherwise the current list stays and the failure is logged (tag <c>vpn</c>). <c>vpn-refresh scan</c> runs hourly and URL-tests every server of the live list. Both keep their results in <c>/etc/vpn/state.json</c>; the Services panel shows them and can start either job.</statement>
+      <rationale>Covers R-SUB-REFRESH, R-KEEP-CURRENT, R-TEST-NEW and R-HEALTH with Mihomo's own URL test. R-SWITCH-RULE comes from the <c>url-test</c> tolerance: the current server stays while it works and is not slower by over 100 ms, and open connections keep their server.</rationale>
     </decision>
   </decisions>
 
@@ -150,6 +163,14 @@
       <text>"Foreign" by GeoIP of the destination address, by domain lists, or both? Russian services on foreign CDNs and foreign services on Russian CDNs need a rule. Ready lists exist: ru-direct (ru-lite, ru-standard, ru-full) and rekryt/iplist (<c>07-ideas.xml</c> SEC-SURVEY).</text>
     </question>
   </questions>
+
+  <tasks>
+    <task id="T-VPN-INSTALL" status="done">Install Nikki from the release bundle, write <c>home.yaml</c>, set the access-control list and enable it at boot (2026-12-11).</task>
+    <task id="T-VPN-PHONE" status="todo">Check on the phone: Instagram, TikTok video speed, a Telegram call (R-VPN-TG-CALLS), YouTube and Russian banking apps.</task>
+    <task id="T-VPN-REFRESH" status="done">Nightly refresh with a test before use and the hourly check of every server (D-VPN-REFRESH), 2026-12-11.</task>
+    <task id="T-VPN-PAGE" status="done">VPN page on the Services panel: the server in use and the route to it, the devices on the list, the subscription (traffic, expiry, last refresh and check), every server with its delay and a "Use" button, back to automatic, and the logs. Playwright layout checks pass (2026-12-11).</task>
+    <task id="T-VPN-KILLSWITCH" status="todo">Kill switch as a checkbox: drop DIRECT from the <c>VPN</c> fallback (R-KILLSWITCH), with the VPN tile on the Services panel (<c>10-services.xml</c> T-SVC-VPN).</task>
+  </tasks>
 
   <related>
     <ref spec="overview" file="00-overview.xml"/>

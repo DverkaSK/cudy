@@ -19,13 +19,13 @@ if [ "${1:-}" = remove ]; then
 	/etc/init.d/netmon disable 2>/dev/null || true
 	while read -r f; do
 		case "$f" in
-			/etc/config/*|/etc/netmon/|/etc/rc.d/*|/opt/*) ;;
+			/etc/config/*|/etc/netmon/|/etc/vpn/|/etc/rc.d/*|/opt/*) ;;
 			*/) rm -rf "$f" ;;
 			*) rm -f "$f" ;;
 		esac
 	done < root/lib/upgrade/keep.d/svcpanel
 	rm -rf /tmp/netmon
-	sed -i '/svcpanel-logclean/d' /etc/crontabs/root 2>/dev/null || true
+	sed -i '/svcpanel-logclean/d; /vpn-refresh/d' /etc/crontabs/root 2>/dev/null || true
 	/etc/init.d/cron restart 2>/dev/null || true
 	bust_cache
 	/etc/init.d/rpcd reload
@@ -46,12 +46,40 @@ done
 	mkdir -p "/$(dirname "$f")"
 	cp "root/$f" "/$f"
 done
-chmod 755 /etc/init.d/netmon /usr/libexec/netmon /usr/libexec/svcpanel-logclean
+chmod 755 /etc/init.d/netmon /usr/libexec/netmon /usr/libexec/svcpanel-logclean /usr/libexec/vpn-refresh
 
 # hourly cleanup of log files kept on flash (/etc/config/svcpanel, section logs)
 mkdir -p /etc/crontabs
 grep -q svcpanel-logclean /etc/crontabs/root 2>/dev/null ||
 	echo '17 * * * * /usr/libexec/svcpanel-logclean >/dev/null 2>&1' >> /etc/crontabs/root
+
+# VPN (baseline/08-vpn.xml): only where Nikki is installed. Our profile, the
+# subscription section, and cron: the nightly refresh and the server check.
+sed -i '/vpn-refresh/d' /etc/crontabs/root
+if [ -x /etc/init.d/nikki ]; then
+	uci -q get svcpanel.vpn >/dev/null || {
+		uci set svcpanel.vpn=vpn
+		uci set svcpanel.vpn.sub_url=''
+		uci set svcpanel.vpn.refresh_at='03:00'
+		uci set svcpanel.vpn.scan_every='60'
+		uci commit svcpanel
+	}
+	mkdir -p /etc/nikki/profiles /etc/vpn
+	profile_changed=0
+	cmp -s root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml || profile_changed=1
+	cp root/usr/share/svcpanel/vpn/home.yaml /etc/nikki/profiles/home.yaml
+	at=$(uci -q get svcpanel.vpn.refresh_at || echo 03:00)
+	h=$(( ${at%%:*} + 0 )); m=$(( ${at##*:} + 0 ))
+	every=$(uci -q get svcpanel.vpn.scan_every || echo 60)
+	if [ "$every" -ge 60 ]; then scan_cron="30 */$(( every / 60 )) * * *"; else scan_cron="*/$every * * * *"; fi
+	echo "$m $h * * * /usr/libexec/vpn-refresh sub >/dev/null 2>&1" >> /etc/crontabs/root
+	echo "$scan_cron /usr/libexec/vpn-refresh scan >/dev/null 2>&1" >> /etc/crontabs/root
+	if [ ! -s /etc/nikki/run/providers/quattro.yaml ]; then
+		echo "note: no server list yet; set svcpanel.vpn.sub_url and run /usr/libexec/vpn-refresh sub"
+	elif [ "$profile_changed" = 1 ] && [ "$(uci -q get nikki.config.profile)" = file:home.yaml ]; then
+		/etc/init.d/nikki restart >/dev/null 2>&1 || true
+	fi
+fi
 /etc/init.d/cron enable
 /etc/init.d/cron restart
 mkdir -p /www/luci-static/resources
