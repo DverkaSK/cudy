@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<spec id="router" version="1" status="agreed" updated="2026-12-09">
+<spec id="router" version="1" status="agreed" updated="2026-12-11">
   <title>Router hardware and firmware</title>
   <summary>A Cudy WR3000U v1 is flashed with OpenWrt. Its hardware has plenty of headroom for zapret2 and tg-ws-proxy. The hardware figures come from a third-party wiki and still need checking against the device and the official OpenWrt page.</summary>
 
@@ -22,6 +22,7 @@
     <fact id="F-STOCK" status="assumption">The stock Cudy firmware is OpenWrt-based but closed: custom packages and web interface changes are not possible.</fact>
     <fact id="F-APK" status="verified">OpenWrt 25.12 uses <c>apk</c> as the package manager. 24.10 and older use <c>opkg</c>. Check on the device. OpenWrt 25.12.6 on the router ships apk-tools 3.0.5.</fact>
     <fact id="F-ACCESS" status="verified">After flashing, the web interface (LuCI) is at <c>http://192.168.1.1</c> and SSH at <c>root@192.168.1.1</c>. Windows 10 and later have an SSH client built in. Checked after flashing on 2026-12-09.</fact>
+    <fact id="F-LEDS" status="verified">The front LEDs are eight single-colour GPIO LEDs with on/off only (<c>max_brightness</c> 1): blue <c>power</c>, <c>lan</c>, <c>wan</c>, <c>wan-online</c>, <c>wlan-2ghz</c>, <c>wlan-5ghz</c> and red <c>fault</c>, <c>wps</c> (GPIO 516–523, active low). There is no green LED, so no RGB colour mixing. Red <c>fault</c> serves as "internet off" beside blue <c>wan-online</c>, and red <c>wps</c> as "LAN off" beside blue <c>lan</c>; whether each pair shares one window (red, blue, purple) is not checked by eye. Only pin 7 (<c>wlan-5ghz</c>) can be muxed to hardware PWM (<c>pwm2</c>), which would need a device-tree change. Triggers available: none, timer, heartbeat, default-on, netdev, pattern and the phy ones. Read over SSH on 2026-12-11.</fact>
   </facts>
 
   <decisions>

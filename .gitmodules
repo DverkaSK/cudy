@@ -8,3 +8,6 @@
 [submodule "zapret2"]
 	path = zapret2
 	url = https://github.com/bol-van/zapret2
+[submodule "led-schedule"]
+	path = led-schedule
+	url = https://github.com/lebvmikhail/cudy-wr3000u-led-schedule
